@@ -15,7 +15,7 @@
   </style>
 </head>
 <body class="text-slate-800 pb-20 md:pb-8">
-  <!-- Invite Permission Modal / Banner (When opened via ?trip=...&member=...&req=1) -->
+  <!-- Invite Permission Modal (When opened via ?trip=...&member=...&req=1) -->
   <div id="permissionModal" class="hidden fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-200 space-y-4">
       <div class="flex items-center justify-between">
@@ -82,12 +82,20 @@
     <!-- 1. ITINERARY -->
     <section id="tab-itinerary" class="tab-panel space-y-4">
       <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
-        <h2 class="font-bold text-lg mb-3">Kahan Ghumna Hai — Add Stop</h2>
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-bold text-lg">Kahan Ghumna Hai — Add Stop</h2>
+          <span id="activeDayBadge" class="text-xs font-bold bg-teal-50 text-teal-800 border border-teal-200 px-2.5 py-1 rounded-full">Active: Day 1</span>
+        </div>
         <form id="addStopForm" class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-          <input id="stopDay" type="number" min="1" value="1" placeholder="Day" class="border rounded-lg px-3 py-2 text-sm" required />
+          <div class="flex items-center gap-1.5">
+            <input id="stopDay" type="number" min="1" value="1" placeholder="Day" class="border rounded-lg px-3 py-2 text-sm w-full" required />
+            <button type="button" id="nextDayBtn" title="Move to next day" class="shrink-0 bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs px-2.5 py-2.5 rounded-lg border border-amber-300 transition">
+              Day +1
+            </button>
+          </div>
           <input id="stopPlace" type="text" placeholder="Place name (e.g. Baga Beach)" class="border rounded-lg px-3 py-2 text-sm sm:col-span-2" required />
-          <input id="stopTime" type="text" placeholder="Time (e.g. 10:00 AM)" class="border rounded-lg px-3 py-2 text-sm" required />
-          <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-semibold py-2 rounded-lg text-sm sm:col-span-4">+ Add Stop</button>
+          <input id="stopTime" type="text" placeholder="Time (e.g. 10:00 AM)" class="border rounded-lg px-3 py-2 text-sm" />
+          <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-semibold py-2 rounded-lg text-sm sm:col-span-4">+ Add Stop &amp; Continue</button>
         </form>
       </div>
       <div class="flex items-center justify-between">
@@ -187,7 +195,7 @@
   </main>
 
   <script>
-    const STORAGE_KEY = 'ghumo_trips_v2';
+    const STORAGE_KEY = 'ghumo_trips_v3';
     const COLORS = ['#0f766e', '#d97706', '#2563eb', '#db2777', '#7c3aed', '#16a34a'];
     const channel = ('BroadcastChannel' in window) ? new BroadcastChannel('ghumo_sync_channel') : null;
 
@@ -198,6 +206,7 @@
           id: 'goa-2026',
           name: 'Goa Road Trip 2026',
           plannerName: 'Rahul',
+          currentDay: 1,
           members: [
             { id: 'm1', name: 'Aarav', phone: '9876500001', color: COLORS[0], sharing: true, permission: 'granted', lat: 15.5553, lng: 73.7517, updatedAt: 'Sample' },
             { id: 'm2', name: 'Priya', phone: '9876500002', color: COLORS[1], sharing: true, permission: 'granted', lat: 15.5126, lng: 73.7630, updatedAt: 'Sample' },
@@ -233,16 +242,59 @@
       };
     }
 
-    const getTrip = () => state.trips.find(t => t.id === state.activeTripId) || state.trips[0];
+    const getTrip = () => {
+      const t = state.trips.find(x => x.id === state.activeTripId) || state.trips[0];
+      if (!t.currentDay) t.currentDay = 1;
+      return t;
+    };
 
+    function syncDayInputUI() {
+      const trip = getTrip();
+      const dayInput = document.getElementById('stopDay');
+      const badge = document.getElementById('activeDayBadge');
+      dayInput.value = trip.currentDay;
+      badge.textContent = `Active: Day ${trip.currentDay}`;
+    }
+
+    document.getElementById('stopDay').addEventListener('change', e => {
+      const trip = getTrip();
+      trip.currentDay = Math.max(1, Number(e.target.value) || 1);
+      saveState();
+      syncDayInputUI();
+    });
+
+    document.getElementById('nextDayBtn').addEventListener('click', () => {
+      const trip = getTrip();
+      trip.currentDay = Math.max(1, Number(trip.currentDay) || 1) + 1;
+      document.getElementById('stopTime').value = '';
+      saveState();
+      syncDayInputUI();
+      document.getElementById('stopPlace').focus();
+    });
+
+    function suggestNextTime(prevTime) {
+      const match = (prevTime || '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+      if (!match) return '';
+      let hour = parseInt(match[1], 10);
+      const mins = match[2];
+      let period = match[3].toUpperCase();
+      const origPeriod = period;
+      hour += 2;
+      if (hour > 12) {
+        hour -= 12;
+        period = origPeriod === 'AM' ? 'PM' : 'AM';
+      } else if (hour === 12 && origPeriod === 'AM') {
+        period = 'PM';
+      }
+      return `${String(hour).padStart(2, '0')}:${mins} ${period}`;
+    }
+
+    // Invite & Permission flow
     function buildInviteLink(tripId, memberId) {
       const base = window.location.href.split('?')[0];
       return `${base}?trip=${encodeURIComponent(tripId)}&member=${encodeURIComponent(memberId)}&req=1`;
     }
-
-    function cleanPhone(phone) {
-      return (phone || '').replace(/\D/g, '');
-    }
+    const cleanPhone = phone => (phone || '').replace(/\D/g, '');
 
     window.sendWhatsAppInvite = (memberId) => {
       const trip = getTrip();
@@ -252,10 +304,7 @@
       const msg = `Namaste ${m.name}! ${trip.plannerName || 'Trip Planner'} ne "${trip.name}" ke liye aapki live location request ki hai. Location share karne ke liye is link par click karke permission dein:\n${link}`;
       const digits = cleanPhone(m.phone);
       const waNum = digits.length === 10 ? `91${digits}` : digits;
-      const url = waNum
-        ? `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`
-        : `https://wa.me/?text=${encodeURIComponent(msg)}`;
-      window.open(url, '_blank');
+      window.open(waNum ? `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
     };
 
     window.sendSmsInvite = (memberId) => {
@@ -264,8 +313,7 @@
       if (!m) return;
       const link = buildInviteLink(trip.id, m.id);
       const msg = `${trip.name}: Live location share karne ke liye link kholein: ${link}`;
-      const digits = cleanPhone(m.phone);
-      window.location.href = `sms:${digits}?body=${encodeURIComponent(msg)}`;
+      window.location.href = `sms:${cleanPhone(m.phone)}?body=${encodeURIComponent(msg)}`;
     };
 
     window.copyInviteLink = async (memberId) => {
@@ -281,7 +329,6 @@
       }
     };
 
-    // Handle incoming location request link (?trip=...&member=...&req=1)
     let pendingRequest = null;
     function checkIncomingLocationRequest() {
       const params = new URLSearchParams(window.location.search);
@@ -314,8 +361,7 @@
           m.permission = 'declined';
           m.sharing = false;
           m.updatedAt = 'Declined';
-          saveState();
-          renderAll();
+          saveState(); renderAll();
         }
       }
       document.getElementById('permissionModal').classList.add('hidden');
@@ -333,14 +379,11 @@
           m.permission = 'granted';
           m.sharing = true;
           m.updatedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-          saveState();
-          renderAll();
+          saveState(); renderAll();
           document.querySelector('[data-tab="map"]').click();
         }
         document.getElementById('permissionModal').classList.add('hidden');
-      }, err => {
-        alert('Location permission error: ' + err.message);
-      });
+      }, err => alert('Location permission error: ' + err.message));
     });
 
     // Tabs
@@ -372,7 +415,7 @@
       const plannerName = prompt('Your name (Trip Planner):', 'Rahul') || 'Planner';
       const id = 't-' + Date.now();
       state.trips.push({
-        id, name, plannerName,
+        id, name, plannerName, currentDay: 1,
         members: [{ id: 'm-' + Date.now(), name: plannerName, phone: '', color: COLORS[0], sharing: true, permission: 'granted', lat: 23.2599, lng: 77.4126, updatedAt: 'Just now' }],
         stops: [], expenses: []
       });
@@ -380,7 +423,7 @@
       saveState(); renderAll();
     });
 
-    // Members & Phone Invites
+    // Members
     document.getElementById('addMemberForm').addEventListener('submit', e => {
       e.preventDefault();
       const nameInput = document.getElementById('memberNameInput');
@@ -391,12 +434,9 @@
       const trip = getTrip();
       const base = trip.members[0] || { lat: 23.2599, lng: 77.4126 };
       trip.members.push({
-        id: 'm-' + Date.now(),
-        name,
-        phone,
+        id: 'm-' + Date.now(), name, phone,
         color: COLORS[trip.members.length % COLORS.length],
-        sharing: false,
-        permission: 'pending',
+        sharing: false, permission: 'pending',
         lat: base.lat + (Math.random() - 0.5) * 0.03,
         lng: base.lng + (Math.random() - 0.5) * 0.03,
         updatedAt: 'Invite ready'
@@ -431,8 +471,7 @@
               <button type="button" onclick="sendSmsInvite('${m.id}')" class="text-[11px] font-semibold bg-slate-700 hover:bg-slate-800 text-white px-2.5 py-1 rounded-lg">SMS</button>
               <button type="button" onclick="copyInviteLink('${m.id}')" class="text-[11px] font-semibold bg-white hover:bg-slate-100 text-slate-700 border px-2.5 py-1 rounded-lg">Copy Link</button>
             </div>
-          </div>
-        `;
+          </div>`;
       }).join('');
 
       const paidSel = document.getElementById('expPaidBy');
@@ -447,21 +486,37 @@
       ).join('');
     }
 
-    // Stops
+    // Stops (Smart continuation + Day +1)
     document.getElementById('addStopForm').addEventListener('submit', e => {
       e.preventDefault();
       const trip = getTrip();
+      const dayInput = document.getElementById('stopDay');
+      const placeInput = document.getElementById('stopPlace');
+      const timeInput = document.getElementById('stopTime');
+
+      const day = Math.max(1, Number(dayInput.value) || trip.currentDay || 1);
+      const place = placeInput.value.trim();
+      const time = timeInput.value.trim();
+      if (!place) return;
+
+      trip.currentDay = day;
       trip.stops.push({
         id: 's-' + Date.now(),
-        day: Number(document.getElementById('stopDay').value),
-        place: document.getElementById('stopPlace').value.trim(),
-        time: document.getElementById('stopTime').value.trim(),
+        day,
+        place,
+        time: time || 'Flexible',
         status: 'Planned'
       });
-      e.target.reset();
-      document.getElementById('stopDay').value = 1;
-      saveState(); renderStops();
+
+      const nextTime = suggestNextTime(time);
+      placeInput.value = '';
+      timeInput.value = nextTime;
+      saveState();
+      syncDayInputUI();
+      renderStops();
+      placeInput.focus();
     });
+
     document.getElementById('stopFilter').addEventListener('change', renderStops);
 
     function renderStops() {
@@ -607,60 +662,4 @@
         m.lng = pos.coords.longitude;
         m.permission = 'granted';
         m.sharing = true;
-        m.updatedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        saveState(); renderAll(); initOrUpdateMap();
-      }, err => alert('Location error: ' + err.message));
-    });
-
-    document.getElementById('simMoveBtn').addEventListener('click', () => {
-      getTrip().members.forEach(m => {
-        if (m.sharing) {
-          m.lat += (Math.random() - 0.5) * 0.015;
-          m.lng += (Math.random() - 0.5) * 0.015;
-          m.updatedAt = 'Simulated';
-        }
-      });
-      saveState(); renderAll(); initOrUpdateMap();
-    });
-
-    // Insights
-    function renderInsights() {
-      const trip = getTrip();
-      const total = trip.expenses.reduce((s, e) => s + e.amount, 0);
-      const avg = trip.members.length ? total / trip.members.length : 0;
-      document.getElementById('kpiTotal').textContent = `₹${total.toFixed(2)}`;
-      document.getElementById('kpiAvg').textContent = `₹${avg.toFixed(2)}`;
-      document.getElementById('kpiCount').textContent = trip.expenses.length;
-
-      const catTotals = {};
-      trip.expenses.forEach(e => catTotals[e.category] = (catTotals[e.category] || 0) + e.amount);
-      if (catChart) catChart.destroy();
-      catChart = new Chart(document.getElementById('catChart'), {
-        type: 'doughnut',
-        data: { labels: Object.keys(catTotals), datasets: [{ data: Object.values(catTotals), backgroundColor: COLORS }] }
-      });
-
-      const memTotals = trip.members.map(m => trip.expenses.filter(e => e.paidBy === m.id).reduce((s, e) => s + e.amount, 0));
-      if (memberChart) memberChart.destroy();
-      memberChart = new Chart(document.getElementById('memberChart'), {
-        type: 'bar',
-        data: {
-          labels: trip.members.map(m => m.name),
-          datasets: [{ label: 'Paid (₹)', data: memTotals, backgroundColor: trip.members.map(m => m.color) }]
-        },
-        options: { scales: { y: { beginAtZero: true } } }
-      });
-    }
-
-    function renderAll() {
-      renderTripSelect();
-      renderMembers();
-      renderStops();
-      renderExpenses();
-      if (!document.getElementById('tab-insights').classList.contains('hidden')) renderInsights();
-    }
-    renderAll();
-    checkIncomingLocationRequest();
-  </script>
-</body>
-</html>
+        m.updatedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2
