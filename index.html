@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ghumo — Group Travel Planner</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; }
+    .tab-active { background: #0f766e; color: #fff; }
+    #map { height: 420px; width: 100%; border-radius: 1rem; z-index: 1; }
+  </style>
+</head>
+<body class="text-slate-800 pb-20 md:pb-8">
+  <!-- Header -->
+  <header class="bg-teal-700 text-white shadow-md sticky top-0 z-20">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight flex items-center gap-2">🚗 Ghumo</h1>
+        <p class="text-xs text-teal-100">Road trips, splits, live map &amp; insights</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <select id="tripSelect" class="bg-teal-800 text-white text-sm rounded-lg px-3 py-1.5 border border-teal-600 focus:outline-none"></select>
+        <button id="newTripBtn" class="bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition">+ Trip</button>
+      </div>
+    </div>
+    <!-- Tabs -->
+    <nav class="max-w-5xl mx-auto px-4 pb-2 flex gap-2 overflow-x-auto">
+      <button data-tab="itinerary" class="tab-btn tab-active px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap">📍 Itinerary</button>
+      <button data-tab="expenses" class="tab-btn bg-teal-800/60 hover:bg-teal-800 px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap">💸 Expenses</button>
+      <button data-tab="map" class="tab-btn bg-teal-800/60 hover:bg-teal-800 px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap">🗺️ Live Map</button>
+      <button data-tab="insights" class="tab-btn bg-teal-800/60 hover:bg-teal-800 px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap">📊 Insights</button>
+    </nav>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-5 space-y-5">
+    <!-- Members Bar -->
+    <section class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2" id="membersList"></div>
+      <form id="addMemberForm" class="flex gap-2">
+        <input id="memberNameInput" type="text" placeholder="Add member..." class="border rounded-lg px-3 py-1.5 text-sm w-36 focus:ring-2 focus:ring-teal-500 outline-none" required />
+        <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white text-sm px-3 py-1.5 rounded-lg font-medium">Add</button>
+      </form>
+    </section>
+
+    <!-- 1. ITINERARY -->
+    <section id="tab-itinerary" class="tab-panel space-y-4">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <h2 class="font-bold text-lg mb-3">Kahan Ghumna Hai — Add Stop</h2>
+        <form id="addStopForm" class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <input id="stopDay" type="number" min="1" value="1" placeholder="Day" class="border rounded-lg px-3 py-2 text-sm" required />
+          <input id="stopPlace" type="text" placeholder="Place name (e.g. Baga Beach)" class="border rounded-lg px-3 py-2 text-sm sm:col-span-2" required />
+          <input id="stopTime" type="text" placeholder="Time (e.g. 10:00 AM)" class="border rounded-lg px-3 py-2 text-sm" required />
+          <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-semibold py-2 rounded-lg text-sm sm:col-span-4">+ Add Stop</button>
+        </form>
+      </div>
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-slate-700">Planned Stops</h3>
+        <select id="stopFilter" class="border rounded-lg px-2.5 py-1 text-sm bg-white">
+          <option value="All">All</option>
+          <option value="Planned">Planned</option>
+          <option value="Visited">Visited</option>
+        </select>
+      </div>
+      <div id="stopsList" class="space-y-2.5"></div>
+    </section>
+
+    <!-- 2. EXPENSES -->
+    <section id="tab-expenses" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <h2 class="font-bold text-lg mb-3">Kisne Kitna Kharch Kiya — Add Expense</h2>
+        <form id="addExpenseForm" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <input id="expTitle" type="text" placeholder="Expense title (e.g. Fuel refill)" class="border rounded-lg px-3 py-2 text-sm" required />
+          <input id="expAmount" type="number" min="1" step="0.01" placeholder="Amount (₹)" class="border rounded-lg px-3 py-2 text-sm" required />
+          <select id="expCategory" class="border rounded-lg px-3 py-2 text-sm bg-white">
+            <option>Fuel</option><option>Stay</option><option>Food</option>
+            <option>Tickets</option><option>Shopping</option><option>Other</option>
+          </select>
+          <select id="expPaidBy" class="border rounded-lg px-3 py-2 text-sm bg-white"></select>
+          <div class="sm:col-span-2">
+            <p class="text-xs font-semibold text-slate-500 mb-1.5">Split among:</p>
+            <div id="expSplitChecks" class="flex flex-wrap gap-2"></div>
+          </div>
+          <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-semibold py-2 rounded-lg text-sm sm:col-span-2">+ Add Expense</button>
+        </form>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+          <h3 class="font-bold mb-2">Net Balances</h3>
+          <div id="balancesList" class="space-y-2 text-sm"></div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+          <h3 class="font-bold mb-2">Simplified Settlements</h3>
+          <div id="settlementsList" class="space-y-2 text-sm"></div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <h3 class="font-bold mb-3">All Expenses</h3>
+        <div id="expensesList" class="space-y-2 text-sm"></div>
+      </div>
+    </section>
+
+    <!-- 3. LIVE MAP -->
+    <section id="tab-map" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-bold text-lg">Ek Dusre Ki Location</h2>
+          <div class="flex flex-wrap gap-2">
+            <select id="activeMemberSelect" class="border rounded-lg px-2.5 py-1.5 text-sm bg-white"></select>
+            <button id="useGpsBtn" class="bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium px-3 py-1.5 rounded-lg">Use My GPS</button>
+            <button id="simMoveBtn" class="bg-amber-500 hover:bg-amber-600 text-white text-sm font-medium px-3 py-1.5 rounded-lg">Simulate Move</button>
+          </div>
+        </div>
+        <div id="map"></div>
+        <div id="locationControls" class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2"></div>
+      </div>
+    </section>
+
+    <!-- 4. INSIGHTS -->
+    <section id="tab-insights" class="tab-panel hidden space-y-4">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+          <p class="text-xs text-slate-500 font-medium">Total Spend</p>
+          <p id="kpiTotal" class="text-2xl font-bold text-teal-700 mt-1">₹0</p>
+        </div>
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+          <p class="text-xs text-slate-500 font-medium">Avg Spend / Member</p>
+          <p id="kpiAvg" class="text-2xl font-bold text-amber-600 mt-1">₹0</p>
+        </div>
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+          <p class="text-xs text-slate-500 font-medium">Total Expenses</p>
+          <p id="kpiCount" class="text-2xl font-bold text-slate-800 mt-1">0</p>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+          <h3 class="font-bold mb-2">Category-wise Spending</h3>
+          <canvas id="catChart"></canvas>
+        </div>
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+          <h3 class="font-bold mb-2">Member Contributions (Paid)</h3>
+          <canvas id="memberChart"></canvas>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const STORAGE_KEY = 'ghumo_trips_v1';
+    const COLORS = ['#0f766e', '#d97706', '#2563eb', '#db2777', '#7c3aed', '#16a34a'];
+
+    const defaultState = {
+      activeTripId: 'goa-2026',
+      trips: [
+        {
+          id: 'goa-2026',
+          name: 'Goa Road Trip 2026',
+          members: [
+            { id: 'm1', name: 'Aarav', color: COLORS[0], sharing: true, lat: 15.5553, lng: 73.7517 },
+            { id: 'm2', name: 'Priya', color: COLORS[1], sharing: true, lat: 15.5126, lng: 73.7630 },
+            { id: 'm3', name: 'Rohan', color: COLORS[2], sharing: true, lat: 15.4909, lng: 73.8278 },
+            { id: 'm4', name: 'Sneha', color: COLORS[3], sharing: false, lat: 15.5937, lng: 73.7399 }
+          ],
+          stops: [
+            { id: 's1', day: 1, place: 'Baga Beach', time: '10:00 AM', status: 'Visited' },
+            { id: 's2', day: 1, place: 'Fort Aguada Sunset', time: '05:30 PM', status: 'Planned' },
+            { id: 's3', day: 2, place: 'Dudhsagar Falls', time: '08:00 AM', status: 'Planned' }
+          ],
+          expenses: [
+            { id: 'e1', title: 'Car Fuel', amount: 3200, category: 'Fuel', paidBy: 'm1', splitAmong: ['m1','m2','m3','m4'] },
+            { id: 'e2', title: 'Beach Resort Stay', amount: 8000, category: 'Stay', paidBy: 'm2', splitAmong: ['m1','m2','m3','m4'] },
+            { id: 'e3', title: 'Seafood Dinner', amount: 2400, category: 'Food', paidBy: 'm3', splitAmong: ['m1','m2','m3','m4'] }
+          ]
+        }
+      ]
+    };
+
+    let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultState;
+    const saveState = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const getTrip = () => state.trips.find(t => t.id === state.activeTripId) || state.trips[0];
+
+    // Tabs
+    let map, markers = {}, catChart, memberChart;
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('tab-active'));
+        btn.classList.add('tab-active');
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        const tab = btn.dataset.tab;
+        document.getElementById(`tab-${tab}`).classList.remove('hidden');
+        if (tab === 'map') { setTimeout(initOrUpdateMap, 100); }
+        if (tab === 'insights') { renderInsights(); }
+      });
+    });
+
+    // Trip select & create
+    function renderTripSelect() {
+      const sel = document.getElementById('tripSelect');
+      sel.innerHTML = state.trips.map(t => `<option value="${t.id}" ${t.id === state.activeTripId ? 'selected' : ''}>${t.name}</option>`).join('');
+    }
+    document.getElementById('tripSelect').addEventListener('change', e => {
+      state.activeTripId = e.target.value;
+      saveState(); renderAll();
+    });
+    document.getElementById('newTripBtn').addEventListener('click', () => {
+      const name = prompt('New trip name:');
+      if (!name) return;
+      const id = 't-' + Date.now();
+      state.trips.push({
+        id, name,
+        members: [{ id: 'm-' + Date.now(), name: 'You', color: COLORS[0], sharing: true, lat: 23.2599, lng: 77.4126 }],
+        stops: [], expenses: []
+      });
+      state.activeTripId = id;
+      saveState(); renderAll();
+    });
+
+    // Members
+    document.getElementById('addMemberForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const input = document.getElementById('memberNameInput');
+      const name = input.value.trim();
+      if (!name) return;
+      const trip = getTrip();
+      const base = trip.members[0] || { lat: 23.2599, lng: 77.4126 };
+      trip.members.push({
+        id: 'm-' + Date.now(), name,
+        color: COLORS[trip.members.length % COLORS.length],
+        sharing: true,
+        lat: base.lat + (Math.random() - 0.5) * 0.03,
+        lng: base.lng + (Math.random() - 0.5) * 0.03
+      });
+      input.value = '';
+      saveState(); renderAll();
+    });
+
+    function renderMembers() {
+      const trip = getTrip();
+      document.getElementById('membersList').innerHTML = trip.members.map(m =>
+        `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold text-white" style="background:${m.color}">${m.name}</span>`
+      ).join('');
+      const paidSel = document.getElementById('expPaidBy');
+      const activeSel = document.getElementById('activeMemberSelect');
+      const opts = trip.members.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+      paidSel.innerHTML = opts;
+      activeSel.innerHTML = opts;
+      document.getElementById('expSplitChecks').innerHTML = trip.members.map(m =>
+        `<label class="inline-flex items-center gap-1 text-xs bg-slate-100 px-2.5 py-1 rounded-lg cursor-pointer">
+          <input type="checkbox" value="${m.id}" checked class="split-check accent-teal-700" /> ${m.name}
+        </label>`
+      ).join('');
+    }
+
+    // Stops
+    document.getElementById('addStopForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const trip = getTrip();
+      trip.stops.push({
+        id: 's-' + Date.now(),
+        day: Number(document.getElementById('stopDay').value),
+        place: document.getElementById('stopPlace').value.trim(),
+        time: document.getElementById('stopTime').value.trim(),
+        status: 'Planned'
+      });
+      e.target.reset();
+      document.getElementById('stopDay').value = 1;
+      saveState(); renderStops();
+    });
+    document.getElementById('stopFilter').addEventListener('change', renderStops);
+
+    function renderStops() {
+      const trip = getTrip();
+      const filter = document.getElementById('stopFilter').value;
+      const list = trip.stops
+        .filter(s => filter === 'All' || s.status === filter)
+        .sort((a, b) => a.day - b.day);
+      document.getElementById('stopsList').innerHTML = list.length ? list.map(s => `
+        <div class="bg-white rounded-xl p-3.5 shadow-sm border border-slate-200 flex items-center justify-between gap-3">
+          <div>
+            <span class="text-xs font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded">Day ${s.day}</span>
+            <span class="text-xs text-slate-500 ml-2">${s.time}</span>
+            <p class="font-semibold mt-1">${s.place}</p>
+          </div>
+          <button onclick="toggleStop('${s.id}')" class="px-3 py-1 rounded-lg text-xs font-semibold ${s.status === 'Visited' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">
+            ${s.status === 'Visited' ? '✅ Visited' : '⏳ Planned'}
+          </button>
+        </div>`).join('') : `<p class="text-sm text-slate-400">No stops yet.</p>`;
+    }
+    window.toggleStop = id => {
+      const stop = getTrip().stops.find(s => s.id === id);
+      if (stop) stop.status = stop.status === 'Visited' ? 'Planned' : 'Visited';
+      saveState(); renderStops();
+    };
+
+    // Expenses & Settlement
+    document.getElementById('addExpenseForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const trip = getTrip();
+      const splitAmong = [...document.querySelectorAll('.split-check:checked')].map(c => c.value);
+      if (!splitAmong.length) return alert('Select at least one member to split among.');
+      trip.expenses.push({
+        id: 'e-' + Date.now(),
+        title: document.getElementById('expTitle').value.trim(),
+        amount: Number(document.getElementById('expAmount').value),
+        category: document.getElementById('expCategory').value,
+        paidBy: document.getElementById('expPaidBy').value,
+        splitAmong
+      });
+      e.target.reset();
+      saveState(); renderAll();
+    });
+
+    function renderExpenses() {
+      const trip = getTrip();
+      const nameOf = id => (trip.members.find(m => m.id === id) || {}).name || 'Member';
+      const bal = {};
+      trip.members.forEach(m => bal[m.id] = 0);
+      trip.expenses.forEach(ex => {
+        if (bal[ex.paidBy] !== undefined) bal[ex.paidBy] += ex.amount;
+        const share = ex.amount / ex.splitAmong.length;
+        ex.splitAmong.forEach(mid => { if (bal[mid] !== undefined) bal[mid] -= share; });
+      });
+
+      document.getElementById('balancesList').innerHTML = trip.members.map(m => {
+        const b = bal[m.id] || 0;
+        const cls = b > 0.01 ? 'text-emerald-600' : b < -0.01 ? 'text-rose-600' : 'text-slate-500';
+        return `<div class="flex justify-between"><span>${m.name}</span><span class="font-semibold ${cls}">${b >= 0 ? '+' : ''}₹${b.toFixed(2)}</span></div>`;
+      }).join('');
+
+      // Minimum transactions greedy settlement
+      const debtors = [], creditors = [];
+      Object.entries(bal).forEach(([id, v]) => {
+        if (v < -0.01) debtors.push({ id, amt: -v });
+        if (v > 0.01) creditors.push({ id, amt: v });
+      });
+      const txns = [];
+      let i = 0, j = 0;
+      while (i < debtors.length && j < creditors.length) {
+        const pay = Math.min(debtors[i].amt, creditors[j].amt);
+        txns.push(`${nameOf(debtors[i].id)} → ${nameOf(creditors[j].id)}: ₹${pay.toFixed(2)}`);
+        debtors[i].amt -= pay; creditors[j].amt -= pay;
+        if (debtors[i].amt < 0.01) i++;
+        if (creditors[j].amt < 0.01) j++;
+      }
+      document.getElementById('settlementsList').innerHTML = txns.length
+        ? txns.map(t => `<div class="bg-slate-50 border rounded-lg px-3 py-2 font-medium">${t}</div>`).join('')
+        : `<p class="text-emerald-600 font-medium">All settled up! 🎉</p>`;
+
+      document.getElementById('expensesList').innerHTML = trip.expenses.length
+        ? trip.expenses.map(ex => `
+          <div class="flex justify-between items-center border-b pb-2">
+            <div>
+              <p class="font-semibold">${ex.title} <span class="text-xs font-normal bg-slate-100 px-2 py-0.5 rounded">${ex.category}</span></p>
+              <p class="text-xs text-slate-500">Paid by ${nameOf(ex.paidBy)} • Split among ${ex.splitAmong.length}</p>
+            </div>
+            <span class="font-bold text-teal-700">₹${ex.amount.toFixed(2)}</span>
+          </div>`).join('')
+        : `<p class="text-slate-400">No expenses logged yet.</p>`;
+    }
+
+    // Live Map
+    function initOrUpdateMap() {
+      const trip = getTrip();
+      const first = trip.members[0] || { lat: 23.2599, lng: 77.4126 };
+      if (!map) {
+        map = L.map('map').setView([first.lat, first.lng], 12);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map);
+      }
+      map.invalidateSize();
+      Object.values(markers).forEach(mk => map.removeLayer(mk));
+      markers = {};
+      const bounds = [];
+      trip.members.forEach(m => {
+        if (!m.sharing) return;
+        const icon = L.divIcon({
+          className: '',
+          html: `<div style="background:${m.color};width:28px;height:28px;border-radius:50%;border:2px solid #fff;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:12px;box-shadow:0 2px 6px rgba(0,0,0,.3)">${m.name[0].toUpperCase()}</div>`
+        });
+        markers[m.id] = L.marker([m.lat, m.lng], { icon }).addTo(map).bindPopup(`<b>${m.name}</b><br/>Sharing ON`);
+        bounds.push([m.lat, m.lng]);
+      });
+      if (bounds.length) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 14 });
+      renderLocationControls();
+    }
+
+    function renderLocationControls() {
+      const trip = getTrip();
+      document.getElementById('locationControls').innerHTML = trip.members.map(m => `
+        <div class="flex items-center justify-between border rounded-xl px-3 py-2 text-sm">
+          <span class="font-medium flex items-center gap-2"><span class="w-3 h-3 rounded-full" style="background:${m.color}"></span>${m.name}</span>
+          <button onclick="toggleShare('${m.id}')" class="text-xs font-semibold px-2.5 py-1 rounded-lg ${m.sharing ? 'bg-teal-100 text-teal-800' : 'bg-slate-200 text-slate-600'}">
+            ${m.sharing ? 'Sharing ON' : 'Sharing OFF'}
+          </button>
+        </div>`).join('');
+    }
+    window.toggleShare = id => {
+      const m = getTrip().members.find(x => x.id === id);
+      if (m) m.sharing = !m.sharing;
+      saveState(); initOrUpdateMap();
+    };
+
+    document.getElementById('useGpsBtn').addEventListener('click', () => {
+      const mid = document.getElementById('activeMemberSelect').value;
+      const m = getTrip().members.find(x => x.id === mid);
+      if (!m || !navigator.geolocation) return alert('GPS not supported on this browser.');
+      navigator.geolocation.getCurrentPosition(pos => {
+        m.lat = pos.coords.latitude;
+        m.lng = pos.coords.longitude;
+        m.sharing = true;
+        saveState(); initOrUpdateMap();
+      }, err => alert('Location error: ' + err.message));
+    });
+
+    document.getElementById('simMoveBtn').addEventListener('click', () => {
+      getTrip().members.forEach(m => {
+        if (m.sharing) {
+          m.lat += (Math.random() - 0.5) * 0.015;
+          m.lng += (Math.random() - 0.5) * 0.015;
+        }
+      });
+      saveState(); initOrUpdateMap();
+    });
+
+    // Insights
+    function renderInsights() {
+      const trip = getTrip();
+      const total = trip.expenses.reduce((s, e) => s + e.amount, 0);
+      const avg = trip.members.length ? total / trip.members.length : 0;
+      document.getElementById('kpiTotal').textContent = `₹${total.toFixed(2)}`;
+      document.getElementById('kpiAvg').textContent = `₹${avg.toFixed(2)}`;
+      document.getElementById('kpiCount').textContent = trip.expenses.length;
+
+      const catTotals = {};
+      trip.expenses.forEach(e => catTotals[e.category] = (catTotals[e.category] || 0) + e.amount);
+      if (catChart) catChart.destroy();
+      catChart = new Chart(document.getElementById('catChart'), {
+        type: 'doughnut',
+        data: { labels: Object.keys(catTotals), datasets: [{ data: Object.values(catTotals), backgroundColor: COLORS }] }
+      });
+
+      const memTotals = trip.members.map(m => trip.expenses.filter(e => e.paidBy === m.id).reduce((s, e) => s + e.amount, 0));
+      if (memberChart) memberChart.destroy();
+      memberChart = new Chart(document.getElementById('memberChart'), {
+        type: 'bar',
+        data: {
+          labels: trip.members.map(m => m.name),
+          datasets: [{ label: 'Paid (₹)', data: memTotals, backgroundColor: trip.members.map(m => m.color) }]
+        },
+        options: { scales: { y: { beginAtZero: true } } }
+      });
+    }
+
+    function renderAll() {
+      renderTripSelect();
+      renderMembers();
+      renderStops();
+      renderExpenses();
+      if (!document.getElementById('tab-insights').classList.contains('hidden')) renderInsights();
+    }
+    renderAll();
+  </script>
+</body>
+</html>
