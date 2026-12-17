@@ -15,6 +15,30 @@
   </style>
 </head>
 <body class="text-slate-800 pb-20 md:pb-8">
+  <!-- Invite Permission Modal / Banner (When opened via ?trip=...&member=...&req=1) -->
+  <div id="permissionModal" class="hidden fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider bg-teal-100 text-teal-800 px-2.5 py-1 rounded-full">Location Request</span>
+        <button id="closePermModal" class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
+      </div>
+      <div>
+        <h2 class="text-lg font-bold text-slate-900">Share Your Live Location?</h2>
+        <p id="permRequestText" class="text-sm text-slate-600 mt-1">
+          Trip planner requested your live location for this trip.
+        </p>
+      </div>
+      <div class="bg-slate-50 border rounded-xl p-3 text-xs text-slate-600 space-y-1">
+        <p>• Aapke browser se GPS location li jayegi (permission allow karni hogi).</p>
+        <p>• Aap kisi bhi waqt <strong>Sharing OFF</strong> kar sakte hain.</p>
+      </div>
+      <div class="flex gap-2 justify-end pt-1">
+        <button id="declineLocBtn" class="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">Decline</button>
+        <button id="allowLocBtn" class="px-4 py-2 rounded-xl text-sm font-semibold bg-teal-700 hover:bg-teal-800 text-white">Allow &amp; Share GPS</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Header -->
   <header class="bg-teal-700 text-white shadow-md sticky top-0 z-20">
     <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -37,13 +61,22 @@
   </header>
 
   <main class="max-w-5xl mx-auto px-4 py-5 space-y-5">
-    <!-- Members Bar -->
-    <section class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-2" id="membersList"></div>
-      <form id="addMemberForm" class="flex gap-2">
-        <input id="memberNameInput" type="text" placeholder="Add member..." class="border rounded-lg px-3 py-1.5 text-sm w-36 focus:ring-2 focus:ring-teal-500 outline-none" required />
-        <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white text-sm px-3 py-1.5 rounded-lg font-medium">Add</button>
+    <!-- Members & Phone Invite Bar -->
+    <section class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-bold text-slate-700">Trip Members &amp; Location Invites</h2>
+        <span id="syncStatusBadge" class="text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+          Saved Locally (Auto-Sync)
+        </span>
+      </div>
+
+      <form id="addMemberForm" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <input id="memberNameInput" type="text" placeholder="Member name (e.g. Aman)" class="border rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-teal-500 outline-none" required />
+        <input id="memberPhoneInput" type="tel" placeholder="Phone no. (e.g. 9876543210)" class="border rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-teal-500 outline-none" />
+        <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white text-sm px-3 py-1.5 rounded-lg font-medium">+ Add &amp; Prep Invite</button>
       </form>
+
+      <div id="membersList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1"></div>
     </section>
 
     <!-- 1. ITINERARY -->
@@ -109,7 +142,10 @@
     <section id="tab-map" class="tab-panel hidden space-y-4">
       <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="font-bold text-lg">Ek Dusre Ki Location</h2>
+          <div>
+            <h2 class="font-bold text-lg">Ek Dusre Ki Location</h2>
+            <p class="text-xs text-slate-500">Invite link bhejkar member se permission lein, ya "Use My GPS" dabayein.</p>
+          </div>
           <div class="flex flex-wrap gap-2">
             <select id="activeMemberSelect" class="border rounded-lg px-2.5 py-1.5 text-sm bg-white"></select>
             <button id="useGpsBtn" class="bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium px-3 py-1.5 rounded-lg">Use My GPS</button>
@@ -151,8 +187,9 @@
   </main>
 
   <script>
-    const STORAGE_KEY = 'ghumo_trips_v1';
+    const STORAGE_KEY = 'ghumo_trips_v2';
     const COLORS = ['#0f766e', '#d97706', '#2563eb', '#db2777', '#7c3aed', '#16a34a'];
+    const channel = ('BroadcastChannel' in window) ? new BroadcastChannel('ghumo_sync_channel') : null;
 
     const defaultState = {
       activeTripId: 'goa-2026',
@@ -160,11 +197,12 @@
         {
           id: 'goa-2026',
           name: 'Goa Road Trip 2026',
+          plannerName: 'Rahul',
           members: [
-            { id: 'm1', name: 'Aarav', color: COLORS[0], sharing: true, lat: 15.5553, lng: 73.7517 },
-            { id: 'm2', name: 'Priya', color: COLORS[1], sharing: true, lat: 15.5126, lng: 73.7630 },
-            { id: 'm3', name: 'Rohan', color: COLORS[2], sharing: true, lat: 15.4909, lng: 73.8278 },
-            { id: 'm4', name: 'Sneha', color: COLORS[3], sharing: false, lat: 15.5937, lng: 73.7399 }
+            { id: 'm1', name: 'Aarav', phone: '9876500001', color: COLORS[0], sharing: true, permission: 'granted', lat: 15.5553, lng: 73.7517, updatedAt: 'Sample' },
+            { id: 'm2', name: 'Priya', phone: '9876500002', color: COLORS[1], sharing: true, permission: 'granted', lat: 15.5126, lng: 73.7630, updatedAt: 'Sample' },
+            { id: 'm3', name: 'Rohan', phone: '9876500003', color: COLORS[2], sharing: false, permission: 'pending', lat: 15.4909, lng: 73.8278, updatedAt: 'Pending invite' },
+            { id: 'm4', name: 'Sneha', phone: '9876500004', color: COLORS[3], sharing: false, permission: 'pending', lat: 15.5937, lng: 73.7399, updatedAt: 'Pending invite' }
           ],
           stops: [
             { id: 's1', day: 1, place: 'Baga Beach', time: '10:00 AM', status: 'Visited' },
@@ -181,8 +219,129 @@
     };
 
     let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultState;
-    const saveState = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const saveState = (broadcast = true) => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (broadcast && channel) channel.postMessage({ type: 'STATE_UPDATED', payload: state });
+    };
+    if (channel) {
+      channel.onmessage = ev => {
+        if (ev.data?.type === 'STATE_UPDATED') {
+          state = ev.data.payload;
+          renderAll();
+          if (!document.getElementById('tab-map').classList.contains('hidden')) initOrUpdateMap();
+        }
+      };
+    }
+
     const getTrip = () => state.trips.find(t => t.id === state.activeTripId) || state.trips[0];
+
+    function buildInviteLink(tripId, memberId) {
+      const base = window.location.href.split('?')[0];
+      return `${base}?trip=${encodeURIComponent(tripId)}&member=${encodeURIComponent(memberId)}&req=1`;
+    }
+
+    function cleanPhone(phone) {
+      return (phone || '').replace(/\D/g, '');
+    }
+
+    window.sendWhatsAppInvite = (memberId) => {
+      const trip = getTrip();
+      const m = trip.members.find(x => x.id === memberId);
+      if (!m) return;
+      const link = buildInviteLink(trip.id, m.id);
+      const msg = `Namaste ${m.name}! ${trip.plannerName || 'Trip Planner'} ne "${trip.name}" ke liye aapki live location request ki hai. Location share karne ke liye is link par click karke permission dein:\n${link}`;
+      const digits = cleanPhone(m.phone);
+      const waNum = digits.length === 10 ? `91${digits}` : digits;
+      const url = waNum
+        ? `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`
+        : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+      window.open(url, '_blank');
+    };
+
+    window.sendSmsInvite = (memberId) => {
+      const trip = getTrip();
+      const m = trip.members.find(x => x.id === memberId);
+      if (!m) return;
+      const link = buildInviteLink(trip.id, m.id);
+      const msg = `${trip.name}: Live location share karne ke liye link kholein: ${link}`;
+      const digits = cleanPhone(m.phone);
+      window.location.href = `sms:${digits}?body=${encodeURIComponent(msg)}`;
+    };
+
+    window.copyInviteLink = async (memberId) => {
+      const trip = getTrip();
+      const m = trip.members.find(x => x.id === memberId);
+      if (!m) return;
+      const link = buildInviteLink(trip.id, m.id);
+      try {
+        await navigator.clipboard.writeText(link);
+        alert(`Invite link copied for ${m.name}!`);
+      } catch {
+        prompt('Copy this invite link:', link);
+      }
+    };
+
+    // Handle incoming location request link (?trip=...&member=...&req=1)
+    let pendingRequest = null;
+    function checkIncomingLocationRequest() {
+      const params = new URLSearchParams(window.location.search);
+      const tripId = params.get('trip');
+      const memberId = params.get('member');
+      const req = params.get('req');
+      if (!tripId || !memberId || req !== '1') return;
+
+      const trip = state.trips.find(t => t.id === tripId);
+      if (!trip) return;
+      state.activeTripId = trip.id;
+      saveState(false);
+
+      const member = trip.members.find(m => m.id === memberId);
+      pendingRequest = { tripId: trip.id, memberId };
+      document.getElementById('permRequestText').innerHTML =
+        `<strong>${trip.plannerName || 'Trip Planner'}</strong> ne <strong>"${trip.name}"</strong> ke liye <strong>${member ? member.name : 'aapki'}</strong> live location request bheji hai.`;
+      document.getElementById('permissionModal').classList.remove('hidden');
+    }
+
+    document.getElementById('closePermModal').addEventListener('click', () => {
+      document.getElementById('permissionModal').classList.add('hidden');
+    });
+
+    document.getElementById('declineLocBtn').addEventListener('click', () => {
+      if (pendingRequest) {
+        const trip = state.trips.find(t => t.id === pendingRequest.tripId);
+        const m = trip?.members.find(x => x.id === pendingRequest.memberId);
+        if (m) {
+          m.permission = 'declined';
+          m.sharing = false;
+          m.updatedAt = 'Declined';
+          saveState();
+          renderAll();
+        }
+      }
+      document.getElementById('permissionModal').classList.add('hidden');
+    });
+
+    document.getElementById('allowLocBtn').addEventListener('click', () => {
+      if (!pendingRequest) return;
+      if (!navigator.geolocation) return alert('Is browser mein GPS support nahi hai.');
+      const trip = state.trips.find(t => t.id === pendingRequest.tripId);
+      const m = trip?.members.find(x => x.id === pendingRequest.memberId);
+      navigator.geolocation.getCurrentPosition(pos => {
+        if (m) {
+          m.lat = pos.coords.latitude;
+          m.lng = pos.coords.longitude;
+          m.permission = 'granted';
+          m.sharing = true;
+          m.updatedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          saveState();
+          renderAll();
+          document.querySelector('[data-tab="map"]').click();
+        }
+        document.getElementById('permissionModal').classList.add('hidden');
+      }, err => {
+        alert('Location permission error: ' + err.message);
+      });
+    });
 
     // Tabs
     let map, markers = {}, catChart, memberChart;
@@ -210,40 +369,72 @@
     document.getElementById('newTripBtn').addEventListener('click', () => {
       const name = prompt('New trip name:');
       if (!name) return;
+      const plannerName = prompt('Your name (Trip Planner):', 'Rahul') || 'Planner';
       const id = 't-' + Date.now();
       state.trips.push({
-        id, name,
-        members: [{ id: 'm-' + Date.now(), name: 'You', color: COLORS[0], sharing: true, lat: 23.2599, lng: 77.4126 }],
+        id, name, plannerName,
+        members: [{ id: 'm-' + Date.now(), name: plannerName, phone: '', color: COLORS[0], sharing: true, permission: 'granted', lat: 23.2599, lng: 77.4126, updatedAt: 'Just now' }],
         stops: [], expenses: []
       });
       state.activeTripId = id;
       saveState(); renderAll();
     });
 
-    // Members
+    // Members & Phone Invites
     document.getElementById('addMemberForm').addEventListener('submit', e => {
       e.preventDefault();
-      const input = document.getElementById('memberNameInput');
-      const name = input.value.trim();
+      const nameInput = document.getElementById('memberNameInput');
+      const phoneInput = document.getElementById('memberPhoneInput');
+      const name = nameInput.value.trim();
+      const phone = phoneInput.value.trim();
       if (!name) return;
       const trip = getTrip();
       const base = trip.members[0] || { lat: 23.2599, lng: 77.4126 };
       trip.members.push({
-        id: 'm-' + Date.now(), name,
+        id: 'm-' + Date.now(),
+        name,
+        phone,
         color: COLORS[trip.members.length % COLORS.length],
-        sharing: true,
+        sharing: false,
+        permission: 'pending',
         lat: base.lat + (Math.random() - 0.5) * 0.03,
-        lng: base.lng + (Math.random() - 0.5) * 0.03
+        lng: base.lng + (Math.random() - 0.5) * 0.03,
+        updatedAt: 'Invite ready'
       });
-      input.value = '';
+      nameInput.value = '';
+      phoneInput.value = '';
       saveState(); renderAll();
     });
 
     function renderMembers() {
       const trip = getTrip();
-      document.getElementById('membersList').innerHTML = trip.members.map(m =>
-        `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold text-white" style="background:${m.color}">${m.name}</span>`
-      ).join('');
+      document.getElementById('membersList').innerHTML = trip.members.map(m => {
+        const permBadge = m.permission === 'granted'
+          ? '<span class="text-[11px] font-semibold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">GPS Allowed</span>'
+          : m.permission === 'declined'
+            ? '<span class="text-[11px] font-semibold bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full">Declined</span>'
+            : '<span class="text-[11px] font-semibold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">Invite Pending</span>';
+        return `
+          <div class="border border-slate-200 rounded-xl p-2.5 flex flex-col justify-between gap-2 bg-slate-50/60">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0" style="background:${m.color}">${m.name[0].toUpperCase()}</span>
+                <div class="truncate">
+                  <p class="text-sm font-semibold truncate">${m.name}</p>
+                  <p class="text-[11px] text-slate-500 truncate">${m.phone || 'No phone added'} • ${m.sharing ? 'Sharing ON' : 'Sharing OFF'}</p>
+                </div>
+              </div>
+              ${permBadge}
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" onclick="sendWhatsAppInvite('${m.id}')" class="text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg">WhatsApp Request</button>
+              <button type="button" onclick="sendSmsInvite('${m.id}')" class="text-[11px] font-semibold bg-slate-700 hover:bg-slate-800 text-white px-2.5 py-1 rounded-lg">SMS</button>
+              <button type="button" onclick="copyInviteLink('${m.id}')" class="text-[11px] font-semibold bg-white hover:bg-slate-100 text-slate-700 border px-2.5 py-1 rounded-lg">Copy Link</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
       const paidSel = document.getElementById('expPaidBy');
       const activeSel = document.getElementById('activeMemberSelect');
       const opts = trip.members.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
@@ -332,7 +523,6 @@
         return `<div class="flex justify-between"><span>${m.name}</span><span class="font-semibold ${cls}">${b >= 0 ? '+' : ''}₹${b.toFixed(2)}</span></div>`;
       }).join('');
 
-      // Minimum transactions greedy settlement
       const debtors = [], creditors = [];
       Object.entries(bal).forEach(([id, v]) => {
         if (v < -0.01) debtors.push({ id, amt: -v });
@@ -381,7 +571,8 @@
           className: '',
           html: `<div style="background:${m.color};width:28px;height:28px;border-radius:50%;border:2px solid #fff;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:12px;box-shadow:0 2px 6px rgba(0,0,0,.3)">${m.name[0].toUpperCase()}</div>`
         });
-        markers[m.id] = L.marker([m.lat, m.lng], { icon }).addTo(map).bindPopup(`<b>${m.name}</b><br/>Sharing ON`);
+        markers[m.id] = L.marker([m.lat, m.lng], { icon }).addTo(map)
+          .bindPopup(`<b>${m.name}</b><br/>Sharing ON • ${m.updatedAt || 'Live'}`);
         bounds.push([m.lat, m.lng]);
       });
       if (bounds.length) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 14 });
@@ -392,7 +583,10 @@
       const trip = getTrip();
       document.getElementById('locationControls').innerHTML = trip.members.map(m => `
         <div class="flex items-center justify-between border rounded-xl px-3 py-2 text-sm">
-          <span class="font-medium flex items-center gap-2"><span class="w-3 h-3 rounded-full" style="background:${m.color}"></span>${m.name}</span>
+          <div>
+            <span class="font-medium flex items-center gap-2"><span class="w-3 h-3 rounded-full" style="background:${m.color}"></span>${m.name}</span>
+            <span class="text-[11px] text-slate-400 block pl-5">${m.updatedAt || ''}</span>
+          </div>
           <button onclick="toggleShare('${m.id}')" class="text-xs font-semibold px-2.5 py-1 rounded-lg ${m.sharing ? 'bg-teal-100 text-teal-800' : 'bg-slate-200 text-slate-600'}">
             ${m.sharing ? 'Sharing ON' : 'Sharing OFF'}
           </button>
@@ -401,7 +595,7 @@
     window.toggleShare = id => {
       const m = getTrip().members.find(x => x.id === id);
       if (m) m.sharing = !m.sharing;
-      saveState(); initOrUpdateMap();
+      saveState(); renderAll(); initOrUpdateMap();
     };
 
     document.getElementById('useGpsBtn').addEventListener('click', () => {
@@ -411,8 +605,10 @@
       navigator.geolocation.getCurrentPosition(pos => {
         m.lat = pos.coords.latitude;
         m.lng = pos.coords.longitude;
+        m.permission = 'granted';
         m.sharing = true;
-        saveState(); initOrUpdateMap();
+        m.updatedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        saveState(); renderAll(); initOrUpdateMap();
       }, err => alert('Location error: ' + err.message));
     });
 
@@ -421,9 +617,10 @@
         if (m.sharing) {
           m.lat += (Math.random() - 0.5) * 0.015;
           m.lng += (Math.random() - 0.5) * 0.015;
+          m.updatedAt = 'Simulated';
         }
       });
-      saveState(); initOrUpdateMap();
+      saveState(); renderAll(); initOrUpdateMap();
     });
 
     // Insights
@@ -463,6 +660,7 @@
       if (!document.getElementById('tab-insights').classList.contains('hidden')) renderInsights();
     }
     renderAll();
+    checkIncomingLocationRequest();
   </script>
 </body>
 </html>
