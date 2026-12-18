@@ -3,1687 +3,452 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ghumo — Group Road Trip & Expense App</title>
-
-  <!-- Google Fonts: Inter -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-
-  <!-- Tailwind CSS -->
+  <title>Ghumo — Group Travel Planner</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: { sans: ['Inter', 'sans-serif'] },
-          colors: {
-            brand: {
-              50: '#f0fdfa',
-              100: '#ccfbf1',
-              500: '#14b8a6',
-              600: '#0d9488',
-              700: '#0f766e',
-              800: '#115e59',
-              900: '#134e4a',
-            },
-            sunset: {
-              100: '#fef3c7',
-              400: '#fbbf24',
-              500: '#f59e0b',
-              600: '#d97706',
-            }
-          }
-        }
-      }
-    };
-  </script>
-
-  <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@latest"></script>
-
-  <!-- Leaflet.js (Map) -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-  <!-- Chart.js (Analytics) -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-
   <style>
-    body {
-      font-family: 'Inter', sans-serif;
-      background-color: #f8fafc;
-      color: #0f172a;
-      -webkit-tap-highlight-color: transparent;
-    }
-    /* Custom scrollbar */
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: #f1f5f9; }
-    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
-    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-
-    /* Leaflet custom marker styling */
-    .ghumo-marker {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border-radius: 9999px;
-      color: #fff;
-      font-weight: 700;
-      font-size: 13px;
-      border: 3px solid #ffffff;
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.28);
-      transition: transform 0.2s ease;
-    }
-    .ghumo-marker:hover {
-      transform: scale(1.12);
-    }
-    #map {
-      height: 460px;
-      width: 100%;
-      border-radius: 1rem;
-      z-index: 10;
-    }
-    @media (max-width: 640px) {
-      #map { height: 340px; }
-    }
-    /* Modal animation */
-    @keyframes modalIn {
-      from { opacity: 0; transform: translateY(10px) scale(0.98); }
-      to { opacity: 1; transform: translateY(0) scale(1); }
-    }
-    .modal-animate {
-      animation: modalIn 0.18s ease-out forwards;
-    }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; }
+    .tab-active { background: #ffffff !important; color: #0f766e !important; font-weight: 700; }
+    #map { height: 390px; width: 100%; border-radius: 1rem; z-index: 1; }
   </style>
 </head>
-<body class="min-h-screen flex flex-col pb-20 md:pb-8">
-
-  <!-- Toast Notification Container -->
-  <div id="toast-container" class="fixed top-20 right-4 z-[9999] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
-
-  <!-- Top Header -->
-  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
-      <!-- Brand -->
-      <div class="flex items-center gap-2.5 shrink-0">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-600 to-emerald-700 flex items-center justify-center text-white shadow-md shadow-brand-600/20">
-          <i data-lucide="compass" class="w-6 h-6"></i>
-        </div>
-        <div class="leading-tight">
-          <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900">
-            Ghumo<span class="text-sunset-500">.</span>
-          </h1>
-          <p class="text-[11px] font-medium text-slate-500 hidden sm:block">Group Road Trips &amp; Splits</p>
-        </div>
+<body class="text-slate-800 pb-16">
+  <header class="bg-teal-700 text-white shadow sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h1 class="text-xl font-bold">🚗 Ghumo</h1>
+        <p id="apiStatus" class="text-xs text-teal-100">Connecting to backend...</p>
       </div>
-
-      <!-- Trip Selector & New Trip Button -->
-      <div class="flex items-center gap-2 sm:gap-3 flex-1 justify-end max-w-xl">
-        <div class="relative flex-1 max-w-[230px]">
-          <select id="trip-selector" aria-label="Select Active Trip"
-            class="w-full appearance-none bg-slate-100 hover:bg-slate-200/70 transition text-slate-800 text-xs sm:text-sm font-semibold rounded-xl pl-3 pr-8 py-2.5 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500 cursor-pointer truncate">
-            <option value="">Loading trips...</option>
-          </select>
-          <i data-lucide="chevron-down" class="w-4 h-4 text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-        </div>
-
-        <button id="btn-new-trip"
-          class="shrink-0 inline-flex items-center gap-1.5 bg-brand-700 hover:bg-brand-800 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold px-3.5 py-2.5 rounded-xl shadow-sm transition cursor-pointer">
-          <i data-lucide="plus" class="w-4 h-4"></i>
-          <span class="hidden sm:inline">New Trip</span>
-          <span class="sm:hidden">Trip</span>
-        </button>
+      <div class="flex flex-wrap items-center gap-2">
+        <input id="apiUrlInput" type="text" class="bg-teal-900 text-white text-xs rounded-lg px-2.5 py-1.5 border border-teal-500 w-52" placeholder="http://localhost:5000" />
+        <button id="saveApiBtn" type="button" class="bg-teal-800 hover:bg-teal-900 text-xs px-2.5 py-1.5 rounded-lg border border-teal-400">Connect</button>
+        <select id="tripSelect" class="bg-teal-900 text-white text-sm rounded-lg px-3 py-1.5 border border-teal-500"></select>
       </div>
     </div>
-
-    <!-- Desktop Pill Navigation Bar -->
-    <div class="hidden md:block bg-slate-50/80 border-t border-slate-100">
-      <div class="max-w-7xl mx-auto px-6 py-2 flex items-center justify-between">
-        <nav class="flex items-center gap-1.5" aria-label="Main sections">
-          <button data-tab="itinerary" class="tab-btn inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition cursor-pointer">
-            <i data-lucide="map-pinned" class="w-4 h-4"></i>
-            Itinerary
-            <span class="text-[11px] font-medium opacity-75">(Kahan Ghumna Hai)</span>
-          </button>
-          <button data-tab="expenses" class="tab-btn inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition cursor-pointer">
-            <i data-lucide="indian-rupee" class="w-4 h-4"></i>
-            Expenses
-            <span class="text-[11px] font-medium opacity-75">(Split &amp; Settle)</span>
-          </button>
-          <button data-tab="map" class="tab-btn inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition cursor-pointer">
-            <i data-lucide="navigation" class="w-4 h-4"></i>
-            Live Map
-            <span class="text-[11px] font-medium opacity-75">(Location)</span>
-          </button>
-          <button data-tab="insights" class="tab-btn inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition cursor-pointer">
-            <i data-lucide="pie-chart" class="w-4 h-4"></i>
-            Insights
-            <span class="text-[11px] font-medium opacity-75">(Analytics)</span>
-          </button>
-        </nav>
-
-        <!-- Sync status badge -->
-        <div id="sync-status" class="flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-white px-3 py-1.5 rounded-full border border-slate-200">
-          <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-          <span>Connecting...</span>
-        </div>
-      </div>
-    </div>
+    <nav class="max-w-5xl mx-auto px-4 pb-2.5 flex gap-2 overflow-x-auto">
+      <button type="button" data-tab="itinerary" class="tab-btn tab-active bg-teal-800 text-white px-3.5 py-1.5 rounded-lg text-sm">📍 Itinerary</button>
+      <button type="button" data-tab="expenses" class="tab-btn bg-teal-800 text-white px-3.5 py-1.5 rounded-lg text-sm">💸 Expenses</button>
+      <button type="button" data-tab="map" class="tab-btn bg-teal-800 text-white px-3.5 py-1.5 rounded-lg text-sm">🗺️ Live Map</button>
+      <button type="button" data-tab="insights" class="tab-btn bg-teal-800 text-white px-3.5 py-1.5 rounded-lg text-sm">📊 Insights</button>
+    </nav>
   </header>
 
-  <!-- Main Content -->
-  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-6 flex-1">
+  <main class="max-w-5xl mx-auto px-4 py-5 space-y-5">
+    <div id="toast" class="hidden rounded-xl px-4 py-2.5 text-sm font-medium border"></div>
 
-    <!-- Active Trip Banner -->
-    <section id="trip-banner" class="mb-6 bg-gradient-to-r from-brand-800 via-brand-700 to-emerald-700 rounded-2xl p-5 sm:p-6 text-white shadow-lg shadow-brand-900/10 relative overflow-hidden">
-      <div class="absolute -right-8 -top-10 w-44 h-44 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
-      <div class="absolute right-20 -bottom-12 w-36 h-36 bg-sunset-400/20 rounded-full blur-2xl pointer-events-none"></div>
-      <div class="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div class="flex items-center gap-2 mb-1.5">
-            <span class="inline-flex items-center gap-1 bg-white/15 backdrop-blur-sm text-emerald-50 text-xs font-semibold px-2.5 py-0.5 rounded-full">
-              <i data-lucide="map-pin" class="w-3 h-3"></i>
-              <span id="banner-destination">Goa, India</span>
-            </span>
-            <span id="banner-dates" class="inline-flex items-center gap-1 bg-sunset-500/25 text-sunset-100 text-xs font-semibold px-2.5 py-0.5 rounded-full">
-              Dec 26 - Dec 29, 2026
-            </span>
+    <!-- Inline Create Trip -->
+    <section class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+      <h2 class="font-bold text-sm text-slate-700 mb-2">Create New Trip</h2>
+      <form id="newTripForm" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <input id="newTripName" type="text" placeholder="Trip name (e.g. Manali Ride)" class="border rounded-lg px-3 py-2 text-sm" required />
+        <input id="newTripPlanner" type="text" placeholder="Your name (e.g. Rahul)" class="border rounded-lg px-3 py-2 text-sm" />
+        <button class="bg-amber-500 hover:bg-amber-600 text-white rounded-lg px-3 py-2 text-sm font-semibold">+ Create Trip</button>
+      </form>
+    </section>
+
+    <!-- Members -->
+    <section class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="font-bold text-sm text-slate-700">Members &amp; Phone Invites</h2>
+        <span id="memberCount" class="text-xs text-slate-500"></span>
+      </div>
+      <form id="addMemberForm" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <input id="memberName" type="text" placeholder="Member name (e.g. Aman)" class="border rounded-lg px-3 py-2 text-sm" required />
+        <input id="memberPhone" type="tel" placeholder="Phone (e.g. 9876543210)" class="border rounded-lg px-3 py-2 text-sm" />
+        <button class="bg-teal-700 hover:bg-teal-800 text-white rounded-lg px-3 py-2 text-sm font-semibold">+ Add Member</button>
+      </form>
+      <div id="membersList" class="grid grid-cols-1 md:grid-cols-2 gap-2"></div>
+    </section>
+
+    <!-- ITINERARY -->
+    <section id="tab-itinerary" class="tab-panel space-y-4">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-bold text-lg">Add Stop</h2>
+          <span id="dayBadge" class="text-xs font-bold bg-teal-50 text-teal-800 px-2.5 py-1 rounded-full">Day 1</span>
+        </div>
+        <form id="stopForm" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+          <div class="flex gap-1.5">
+            <input id="stopDay" type="number" min="1" value="1" class="border rounded-lg px-3 py-2 text-sm w-full" required />
+            <button type="button" id="dayPlusBtn" class="bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs px-3 rounded-lg shrink-0">+1 Day</button>
           </div>
-          <h2 id="banner-title" class="text-xl sm:text-2xl font-extrabold tracking-tight">Goa Road Trip 2026</h2>
-        </div>
+          <input id="stopPlace" type="text" placeholder="Place (e.g. Solang Valley)" class="border rounded-lg px-3 py-2 text-sm sm:col-span-2" required />
+          <input id="stopTime" type="text" placeholder="Time (e.g. 10:00 AM)" class="border rounded-lg px-3 py-2 text-sm" />
+          <button class="bg-teal-700 hover:bg-teal-800 text-white font-semibold py-2 rounded-lg text-sm sm:col-span-4">+ Add Stop &amp; Continue</button>
+        </form>
+      </div>
+      <div id="stopsList" class="space-y-2"></div>
+    </section>
 
-        <div class="flex items-center gap-3 flex-wrap">
-          <!-- Member avatars stack -->
-          <div id="banner-members" class="flex items-center -space-x-2"></div>
-          <button id="btn-manage-members"
-            class="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 backdrop-blur-sm text-white text-xs font-semibold px-3 py-2 rounded-xl transition cursor-pointer">
-            <i data-lucide="users" class="w-3.5 h-3.5"></i>
-            Members
-          </button>
-          <button id="btn-delete-trip" title="Delete Active Trip"
-            class="inline-flex items-center justify-center bg-rose-500/20 hover:bg-rose-500/40 text-rose-100 p-2 rounded-xl transition cursor-pointer">
-            <i data-lucide="trash-2" class="w-4 h-4"></i>
-          </button>
+    <!-- EXPENSES -->
+    <section id="tab-expenses" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <h2 class="font-bold text-lg mb-3">Add Expense</h2>
+        <form id="expForm" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <input id="expTitle" type="text" placeholder="Title (e.g. Petrol)" class="border rounded-lg px-3 py-2 text-sm" required />
+          <input id="expAmt" type="number" min="1" step="0.01" placeholder="Amount ₹" class="border rounded-lg px-3 py-2 text-sm" required />
+          <select id="expCat" class="border rounded-lg px-3 py-2 text-sm bg-white">
+            <option>Fuel</option><option>Stay</option><option>Food</option><option>Tickets</option><option>Other</option>
+          </select>
+          <select id="expPaidBy" class="border rounded-lg px-3 py-2 text-sm bg-white"></select>
+          <div id="expSplit" class="sm:col-span-2 flex flex-wrap gap-2"></div>
+          <button class="bg-teal-700 hover:bg-teal-800 text-white font-semibold py-2 rounded-lg text-sm sm:col-span-2">+ Add Expense</button>
+        </form>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+          <h3 class="font-bold mb-2">Net Balances</h3>
+          <div id="balancesBox" class="space-y-1.5 text-sm"></div>
         </div>
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+          <h3 class="font-bold mb-2">Settlements</h3>
+          <div id="settlementsBox" class="space-y-1.5 text-sm"></div>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <h3 class="font-bold mb-2">Expenses</h3>
+        <div id="expensesBox" class="space-y-2 text-sm"></div>
       </div>
     </section>
 
-    <!-- ===================== SECTION 1: ITINERARY ===================== -->
-    <section id="section-itinerary" class="space-y-5">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h3 class="text-lg font-bold text-slate-900">Trip Itinerary <span class="text-brand-700 font-semibold text-sm">(Kahan Ghumna Hai)</span></h3>
-          <p class="text-xs sm:text-sm text-slate-500">Organize day-wise stops and track what your crew has explored.</p>
-        </div>
-        <div class="flex items-center gap-2 flex-wrap">
-          <div class="inline-flex bg-white p-1 rounded-xl border border-slate-200 shadow-sm">
-            <button data-filter="all" class="stop-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer bg-brand-700 text-white">All</button>
-            <button data-filter="Planned" class="stop-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-600 hover:bg-slate-100">Planned</button>
-            <button data-filter="Visited" class="stop-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-600 hover:bg-slate-100">Visited</button>
-          </div>
-          <button id="btn-add-stop"
-            class="inline-flex items-center gap-1.5 bg-sunset-500 hover:bg-sunset-600 text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-xl shadow-sm transition cursor-pointer">
-            <i data-lucide="plus-circle" class="w-4 h-4"></i>
-            Add Stop
-          </button>
-        </div>
-      </div>
-
-      <!-- Overall Progress Card -->
-      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center shrink-0">
-            <i data-lucide="check-circle-2" class="w-5 h-5"></i>
-          </div>
-          <div>
-            <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Overall Trip Progress</p>
-            <p id="itinerary-progress-text" class="text-sm font-bold text-slate-900">0 of 0 stops visited</p>
+    <!-- LIVE MAP -->
+    <section id="tab-map" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-bold text-lg">Live Map</h2>
+          <div class="flex flex-wrap gap-2">
+            <select id="gpsMember" class="border rounded-lg px-2.5 py-1.5 text-sm bg-white"></select>
+            <button type="button" id="gpsBtn" class="bg-teal-700 hover:bg-teal-800 text-white text-sm px-3 py-1.5 rounded-lg">Use My GPS</button>
+            <button type="button" id="simBtn" class="bg-amber-500 hover:bg-amber-600 text-white text-sm px-3 py-1.5 rounded-lg">Simulate Move</button>
           </div>
         </div>
-        <div class="w-full sm:w-64">
-          <div class="h-2.5 bg-slate-100 rounded-full overflow-hidden">
-            <div id="itinerary-progress-bar" class="h-full bg-gradient-to-r from-brand-500 to-emerald-500 rounded-full transition-all duration-300" style="width: 0%;"></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Day-wise Stops Container -->
-      <div id="itinerary-list" class="space-y-4"></div>
-    </section>
-
-    <!-- ===================== SECTION 2: EXPENSES ===================== -->
-    <section id="section-expenses" class="hidden space-y-6">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h3 class="text-lg font-bold text-slate-900">Expense Splitter &amp; Settlement <span class="text-brand-700 font-semibold text-sm">(Kisne Kitna Kharch Kiya)</span></h3>
-          <p class="text-xs sm:text-sm text-slate-500">Log group expenses in ₹ and auto-calculate minimum transactions to settle up.</p>
-        </div>
-        <button id="btn-add-expense"
-          class="self-start sm:self-auto inline-flex items-center gap-1.5 bg-brand-700 hover:bg-brand-800 text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition cursor-pointer">
-          <i data-lucide="plus" class="w-4 h-4"></i>
-          Add Expense
-        </button>
-      </div>
-
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- Left Column: Expenses List (7 cols) -->
-        <div class="lg:col-span-7 space-y-4">
-          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
-                <i data-lucide="receipt" class="w-4 h-4 text-brand-600"></i>
-                Recorded Expenses
-              </h4>
-              <span id="expenses-count-badge" class="text-xs font-semibold bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-full">0 items</span>
-            </div>
-            <div id="expenses-list" class="divide-y divide-slate-100"></div>
-          </div>
-        </div>
-
-        <!-- Right Column: Net Balances & Auto Settlement (5 cols) -->
-        <div class="lg:col-span-5 space-y-5">
-          <!-- Simplified Settlements -->
-          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div class="px-5 py-4 border-b border-slate-100 bg-gradient-to-r from-amber-50 to-white">
-              <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
-                <i data-lucide="arrow-left-right" class="w-4 h-4 text-sunset-600"></i>
-                Simplified Settlements
-              </h4>
-              <p class="text-[11px] text-slate-500 mt-0.5">Minimum transactions needed so everyone is even</p>
-            </div>
-            <div id="settlements-list" class="p-4 space-y-2.5"></div>
-          </div>
-
-          <!-- Net Balances Table -->
-          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div class="px-5 py-4 border-b border-slate-100">
-              <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
-                <i data-lucide="scale" class="w-4 h-4 text-brand-600"></i>
-                Net Member Balances
-              </h4>
-            </div>
-            <div id="balances-list" class="divide-y divide-slate-100"></div>
-          </div>
-        </div>
+        <div id="map"></div>
+        <div id="shareList" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
       </div>
     </section>
 
-    <!-- ===================== SECTION 3: LIVE LOCATION MAP ===================== -->
-    <section id="section-map" class="hidden space-y-5">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h3 class="text-lg font-bold text-slate-900">Live Location Map <span class="text-brand-700 font-semibold text-sm">(Ek Dusre Ki Location)</span></h3>
-          <p class="text-xs sm:text-sm text-slate-500">Track friends on the route with per-member privacy sharing toggles.</p>
-        </div>
-        <div class="flex items-center gap-2 flex-wrap">
-          <button id="btn-fit-markers"
-            class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold px-3 py-2 rounded-xl shadow-sm transition cursor-pointer">
-            <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
-            Fit All
-          </button>
-          <button id="btn-simulate-move"
-            class="inline-flex items-center gap-1.5 bg-sunset-500 hover:bg-sunset-600 text-white text-xs font-semibold px-3.5 py-2 rounded-xl shadow-sm transition cursor-pointer">
-            <i data-lucide="navigation" class="w-3.5 h-3.5"></i>
-            Simulate Move
-          </button>
-        </div>
+    <!-- INSIGHTS -->
+    <section id="tab-insights" class="tab-panel hidden space-y-4">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border"><p class="text-xs text-slate-500">Total</p><p id="kpiTotal" class="text-2xl font-bold text-teal-700">₹0</p></div>
+        <div class="bg-white rounded-2xl p-4 shadow-sm border"><p class="text-xs text-slate-500">Per Member</p><p id="kpiAvg" class="text-2xl font-bold text-amber-600">₹0</p></div>
+        <div class="bg-white rounded-2xl p-4 shadow-sm border"><p class="text-xs text-slate-500">Items</p><p id="kpiCount" class="text-2xl font-bold">0</p></div>
       </div>
-
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <!-- Map Canvas -->
-        <div class="lg:col-span-8 bg-white p-2.5 rounded-2xl border border-slate-200 shadow-sm">
-          <div id="map"></div>
-          <div class="mt-2.5 px-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-            <span class="inline-flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-              Click any member avatar marker for live details
-            </span>
-            <span id="map-visible-count" class="font-semibold text-slate-700">0 sharing live</span>
-          </div>
-        </div>
-
-        <!-- Members Sharing Control Panel -->
-        <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-          <div class="px-4 py-3.5 border-b border-slate-100 bg-slate-50/70">
-            <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
-              <i data-lucide="shield-check" class="w-4 h-4 text-brand-600"></i>
-              Location Sharing Controls
-            </h4>
-            <p class="text-[11px] text-slate-500 mt-0.5">Toggle privacy ON/OFF or update a member's GPS</p>
-          </div>
-          <div id="map-members-list" class="divide-y divide-slate-100 flex-1 overflow-y-auto max-h-[430px]"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ===================== SECTION 4: INSIGHTS / ANALYTICS ===================== -->
-    <section id="section-insights" class="hidden space-y-6">
-      <div>
-        <h3 class="text-lg font-bold text-slate-900">Trip Insights &amp; Analytics</h3>
-        <p class="text-xs sm:text-sm text-slate-500">Visual breakdown of where your trip budget is going and who paid what.</p>
-      </div>
-
-      <!-- KPI Cards -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-          <div class="flex items-center justify-between mb-2">
-            <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Total Spend</span>
-            <div class="w-8 h-8 rounded-lg bg-brand-50 text-brand-700 flex items-center justify-center">
-              <i data-lucide="wallet" class="w-4 h-4"></i>
-            </div>
-          </div>
-          <p id="kpi-total-spend" class="text-xl sm:text-2xl font-extrabold text-slate-900">₹0</p>
-        </div>
-
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-          <div class="flex items-center justify-between mb-2">
-            <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Avg / Member</span>
-            <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
-              <i data-lucide="user-check" class="w-4 h-4"></i>
-            </div>
-          </div>
-          <p id="kpi-avg-spend" class="text-xl sm:text-2xl font-extrabold text-slate-900">₹0</p>
-        </div>
-
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-          <div class="flex items-center justify-between mb-2">
-            <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Total Expenses</span>
-            <div class="w-8 h-8 rounded-lg bg-amber-50 text-sunset-600 flex items-center justify-center">
-              <i data-lucide="receipt" class="w-4 h-4"></i>
-            </div>
-          </div>
-          <p id="kpi-expense-count" class="text-xl sm:text-2xl font-extrabold text-slate-900">0</p>
-        </div>
-
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-          <div class="flex items-center justify-between mb-2">
-            <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Top Category</span>
-            <div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
-              <i data-lucide="flame" class="w-4 h-4"></i>
-            </div>
-          </div>
-          <p id="kpi-top-category" class="text-lg sm:text-xl font-extrabold text-slate-900 truncate">—</p>
-        </div>
-      </div>
-
-      <!-- Charts Row -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <h4 class="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
-            <i data-lucide="pie-chart" class="w-4 h-4 text-brand-600"></i>
-            Category-wise Spending (₹)
-          </h4>
-          <div class="relative h-64 sm:h-72 flex items-center justify-center">
-            <canvas id="chart-category"></canvas>
-          </div>
-        </div>
-
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <h4 class="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
-            <i data-lucide="bar-chart-3" class="w-4 h-4 text-sunset-600"></i>
-            Paid vs Actual Share per Member (₹)
-          </h4>
-          <div class="relative h-64 sm:h-72 flex items-center justify-center">
-            <canvas id="chart-member"></canvas>
-          </div>
-        </div>
-      </div>
-
-      <!-- Category Breakdown Progress Bars -->
-      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-        <h4 class="font-bold text-slate-800 text-sm mb-4">Category Breakdown</h4>
-        <div id="category-breakdown" class="space-y-3.5"></div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border"><canvas id="catCanvas"></canvas></div>
+        <div class="bg-white rounded-2xl p-4 shadow-sm border"><canvas id="memCanvas"></canvas></div>
       </div>
     </section>
   </main>
 
-  <!-- Mobile Bottom Navigation Bar -->
-  <nav class="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-1.5 flex items-center justify-around shadow-lg">
-    <button data-tab="itinerary" class="tab-btn-mobile flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold transition cursor-pointer">
-      <i data-lucide="map-pinned" class="w-5 h-5"></i>
-      <span>Itinerary</span>
-    </button>
-    <button data-tab="expenses" class="tab-btn-mobile flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold transition cursor-pointer">
-      <i data-lucide="indian-rupee" class="w-5 h-5"></i>
-      <span>Expenses</span>
-    </button>
-    <button data-tab="map" class="tab-btn-mobile flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold transition cursor-pointer">
-      <i data-lucide="navigation" class="w-5 h-5"></i>
-      <span>Live Map</span>
-    </button>
-    <button data-tab="insights" class="tab-btn-mobile flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold transition cursor-pointer">
-      <i data-lucide="pie-chart" class="w-5 h-5"></i>
-      <span>Insights</span>
-    </button>
-  </nav>
+  <script>
+    const API_KEY = 'ghumo_api_base';
+    const COLORS = ['#0f766e', '#d97706', '#2563eb', '#db2777', '#7c3aed', '#16a34a'];
+    let API_BASE = localStorage.getItem(API_KEY) || 'http://localhost:5000';
+    let trips = [];
+    let activeTripId = '';
+    let map, markers = {}, c1, c2;
 
-  <!-- ===================== MODALS ===================== -->
+    const apiInput = document.getElementById('apiUrlInput');
+    apiInput.value = API_BASE;
 
-  <!-- Modal: New Trip -->
-  <div id="modal-trip" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden modal-animate">
-      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-        <h3 class="font-bold text-slate-900 text-base">Create New Road Trip</h3>
-        <button data-close-modal="modal-trip" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
-      </div>
-      <form id="form-trip" class="p-5 space-y-4">
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">Trip Name *</label>
-          <input type="text" name="name" required placeholder="e.g., Manali Winter Drive"
-            class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">Destination *</label>
-          <input type="text" name="destination" required placeholder="e.g., Manali, Himachal Pradesh"
-            class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Start Date</label>
-            <input type="date" name="startDate"
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">End Date</label>
-            <input type="date" name="endDate"
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-          </div>
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">Members (comma-separated) *</label>
-          <input type="text" name="members" required placeholder="e.g., Aarav, Priya, Rohan, Sneha"
-            class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-        </div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" data-close-modal="modal-trip" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">Cancel</button>
-          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-brand-700 hover:bg-brand-800 text-white shadow-sm cursor-pointer">Create Trip</button>
-        </div>
-      </form>
-    </div>
-  </div>
+    function notify(msg, isErr = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `rounded-xl px-4 py-2.5 text-sm font-medium border ${isErr ? 'bg-rose-50 border-rose-300 text-rose-800' : 'bg-emerald-50 border-emerald-300 text-emerald-800'}`;
+      el.classList.remove('hidden');
+      clearTimeout(notify._t);
+      notify._t = setTimeout(() => el.classList.add('hidden'), 3500);
+    }
 
-  <!-- Modal: Manage Members -->
-  <div id="modal-members" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden modal-animate">
-      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-        <h3 class="font-bold text-slate-900 text-base">Manage Trip Members</h3>
-        <button data-close-modal="modal-members" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
-      </div>
-      <div class="p-5 space-y-4">
-        <form id="form-add-member" class="flex gap-2">
-          <input type="text" name="memberName" required placeholder="Add friend's name..."
-            class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-          <button type="submit" class="px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-semibold cursor-pointer">Add</button>
-        </form>
-        <div id="manage-members-list" class="divide-y divide-slate-100 max-h-64 overflow-y-auto"></div>
-      </div>
-    </div>
-  </div>
+    async function api(path, opts = {}) {
+      const res = await fetch(`${API_BASE.replace(/\/+$/, '')}${path}`, {
+        headers: { 'Content-Type': 'application/json' },
+        ...opts
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
 
-  <!-- Modal: Add/Edit Stop -->
-  <div id="modal-stop" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden modal-animate">
-      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-        <h3 id="modal-stop-title" class="font-bold text-slate-900 text-base">Add Itinerary Stop</h3>
-        <button data-close-modal="modal-stop" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
-      </div>
-      <form id="form-stop" class="p-5 space-y-4">
-        <input type="hidden" name="stopId" />
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Day Number *</label>
-            <input type="number" name="day" min="1" max="30" required value="1"
-              class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Time Slot *</label>
-            <input type="text" name="time" required placeholder="e.g., 09:30 AM"
-              class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-          </div>
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">Place Name *</label>
-          <input type="text" name="place" required placeholder="e.g., Chapora Fort Sunset Point"
-            class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">Notes (Optional)</label>
-          <textarea name="notes" rows="2" placeholder="Parking tips, tickets, or food spots..."
-            class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">Status</label>
-          <select name="status" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
-            <option value="Planned">Planned</option>
-            <option value="Visited">Visited</option>
-          </select>
-        </div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" data-close-modal="modal-stop" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">Cancel</button>
-          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-sunset-500 hover:bg-sunset-600 text-white shadow-sm cursor-pointer">Save Stop</button>
-        </div>
-      </form>
-    </div>
-  </div>
+    const currentTrip = () => trips.find(t => t.id === activeTripId) || trips[0];
 
-  <!-- Modal: Add Expense -->
-  <div id="modal-expense" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden modal-animate">
-      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-        <h3 class="font-bold text-slate-900 text-base">Add Group Expense</h3>
-        <button data-close-modal="modal-expense" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
-      </div>
-      <form id="form-expense" class="p-5 space-y-4">
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">Title *</label>
-          <input type="text" name="title" required placeholder="e.g., Highway Fuel Refill"
-            class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Amount (₹) *</label>
-            <input type="number" name="amount" min="1" step="0.01" required placeholder="2500"
-              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Category *</label>
-            <select name="category" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
-              <option value="Fuel">Fuel</option>
-              <option value="Stay">Stay</option>
-              <option value="Food">Food</option>
-              <option value="Tickets">Tickets</option>
-              <option value="Shopping">Shopping</option>
-              <option value="Other">Other</option>
-            </select>
-          </div>
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Paid By *</label>
-            <select name="paidBy" id="expense-paid-by" required class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"></select>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Date</label>
-            <input type="date" name="date" id="expense-date"
-              class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-          </div>
-        </div>
-        <div>
-          <div class="flex items-center justify-between mb-1.5">
-            <label class="text-xs font-semibold text-slate-700">Split Equally Among *</label>
-            <button type="button" id="btn-select-all-split" class="text-[11px] font-semibold text-brand-700 hover:underline cursor-pointer">Select All</button>
-          </div>
-          <div id="expense-split-members" class="flex flex-wrap gap-2"></div>
-        </div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" data-close-modal="modal-expense" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">Cancel</button>
-          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-brand-700 hover:bg-brand-800 text-white shadow-sm cursor-pointer">Add Expense</button>
-        </div>
-      </form>
-    </div>
-  </div>
+    async function loadTrips(preferredId) {
+      try {
+        trips = await api('/api/trips');
+        activeTripId = preferredId || activeTripId || (trips[0] && trips[0].id) || '';
+        document.getElementById('apiStatus').textContent = `Connected: ${API_BASE}`;
+        renderAll();
+      } catch (err) {
+        document.getElementById('apiStatus').textContent = `Backend offline (${API_BASE})`;
+        notify(`Backend se connect nahi hua: ${err.message}`, true);
+      }
+    }
 
-  <!-- Firebase + Application Script -->
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import {
-      getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    document.getElementById('saveApiBtn').addEventListener('click', () => {
+      API_BASE = (apiInput.value || 'http://localhost:5000').trim();
+      localStorage.setItem(API_KEY, API_BASE);
+      loadTrips();
+    });
 
-    // ---------- Constants & Palette ----------
-    const MEMBER_COLORS = ['#0d9488', '#f59e0b', '#e11d48', '#2563eb', '#7c3aed', '#16a34a', '#ea580c', '#0891b2'];
-    const CATEGORY_META = {
-      Fuel:     { color: '#f59e0b', bg: 'bg-amber-50',   text: 'text-amber-700',   icon: 'fuel' },
-      Stay:     { color: '#0d9488', bg: 'bg-teal-50',    text: 'text-teal-700',    icon: 'bed-double' },
-      Food:     { color: '#e11d48', bg: 'bg-rose-50',    text: 'text-rose-700',    icon: 'utensils' },
-      Tickets:  { color: '#2563eb', bg: 'bg-blue-50',    text: 'text-blue-700',    icon: 'ticket' },
-      Shopping: { color: '#7c3aed', bg: 'bg-violet-50',  text: 'text-violet-700',  icon: 'shopping-bag' },
-      Other:    { color: '#64748b', bg: 'bg-slate-100',  text: 'text-slate-700',   icon: 'more-horizontal' },
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('tab-active'));
+        btn.classList.add('tab-active');
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        const tab = btn.dataset.tab;
+        document.getElementById('tab-' + tab).classList.remove('hidden');
+        if (tab === 'map') setTimeout(renderMap, 100);
+        if (tab === 'insights') setTimeout(renderCharts, 100);
+      });
+    });
+
+    document.getElementById('tripSelect').addEventListener('change', e => {
+      activeTripId = e.target.value;
+      renderAll();
+    });
+
+    document.getElementById('newTripForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const name = document.getElementById('newTripName').value.trim();
+      const plannerName = document.getElementById('newTripPlanner').value.trim() || 'Rahul';
+      try {
+        const created = await api('/api/trips', { method: 'POST', body: JSON.stringify({ name, plannerName }) });
+        document.getElementById('newTripName').value = '';
+        await loadTrips(created.id);
+        notify(`Trip "${created.name}" created!`);
+      } catch (err) { notify(err.message, true); }
+    });
+
+    document.getElementById('addMemberForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const t = currentTrip();
+      if (!t) return;
+      const name = document.getElementById('memberName').value.trim();
+      const phone = document.getElementById('memberPhone').value.trim();
+      try {
+        const updated = await api(`/api/trips/${t.id}/members`, { method: 'POST', body: JSON.stringify({ name, phone }) });
+        trips = trips.map(x => x.id === updated.id ? updated : x);
+        e.target.reset();
+        renderAll();
+        notify(`${name} added!`);
+      } catch (err) { notify(err.message, true); }
+    });
+
+    window.shareWhatsApp = (memberId) => {
+      const t = currentTrip();
+      const m = t.members.find(x => x.id === memberId);
+      if (!m) return;
+      const link = `${location.href.split('?')[0]}?trip=${t.id}&member=${m.id}`;
+      const digits = (m.phone || '').replace(/\D/g, '');
+      const wa = digits.length === 10 ? `91${digits}` : digits;
+      const msg = encodeURIComponent(`Hi ${m.name}, join "${t.name}" live map: ${link}`);
+      window.open(wa ? `https://wa.me/${wa}?text=${msg}` : `https://wa.me/?text=${msg}`, '_blank');
     };
 
-    // Goa preset coordinates for simulating movement
-    const GOA_PRESETS = [
-      { label: 'Baga Beach', lat: 15.5553, lng: 73.7517 },
-      { label: 'Anjuna Flea Market', lat: 15.5736, lng: 73.7407 },
-      { label: 'Chapora Fort', lat: 15.6056, lng: 73.7364 },
-      { label: 'Aguada Fort', lat: 15.4920, lng: 73.7737 },
-      { label: 'Fontainhas, Panjim', lat: 15.4989, lng: 73.8312 },
-      { label: 'Calangute Circle', lat: 15.5439, lng: 73.7553 },
-      { label: 'Vagator Cliff', lat: 15.5977, lng: 73.7438 },
-      { label: 'Dona Paula Jetty', lat: 15.4519, lng: 73.8037 },
-    ];
+    document.getElementById('dayPlusBtn').addEventListener('click', () => {
+      const t = currentTrip();
+      if (!t) return;
+      t.currentDay = (t.currentDay || 1) + 1;
+      document.getElementById('stopDay').value = t.currentDay;
+      document.getElementById('dayBadge').textContent = `Day ${t.currentDay}`;
+      document.getElementById('stopPlace').focus();
+    });
 
-    // ---------- Sample Default Trip ----------
-    function createSampleGoaTrip() {
-      const nowIso = new Date().toISOString();
-      return {
-        id: 'goa-road-trip-2026',
-        name: 'Goa Road Trip 2026',
-        destination: 'North & South Goa, India',
-        startDate: '2026-12-26',
-        endDate: '2026-12-29',
-        createdAt: nowIso,
-        members: [
-          {
-            id: 'm-aarav', name: 'Aarav', color: MEMBER_COLORS[0],
-            sharing: true, lat: 15.5553, lng: 73.7517,
-            status: 'Cruising near Baga Beach', lastUpdated: 'Just now'
-          },
-          {
-            id: 'm-priya', name: 'Priya', color: MEMBER_COLORS[1],
-            sharing: true, lat: 15.5736, lng: 73.7407,
-            status: 'At Anjuna Cafe', lastUpdated: '2 mins ago'
-          },
-          {
-            id: 'm-rohan', name: 'Rohan', color: MEMBER_COLORS[2],
-            sharing: true, lat: 15.4920, lng: 73.7737,
-            status: 'Exploring Aguada Fort', lastUpdated: '5 mins ago'
-          },
-          {
-            id: 'm-sneha', name: 'Sneha', color: MEMBER_COLORS[3],
-            sharing: true, lat: 15.4989, lng: 73.8312,
-            status: 'Walk in Fontainhas, Panjim', lastUpdated: '8 mins ago'
-          },
-        ],
-        itinerary: [
-          { id: 's-1', day: 1, time: '07:00 AM', place: 'NH-66 Scenic Drive & Breakfast Halt', notes: 'Stop at Kamat Upachar for hot idli & filter coffee.', status: 'Visited' },
-          { id: 's-2', day: 1, time: '02:00 PM', place: 'Check-in at Beachside Villa, Calangute', notes: 'Park both cars inside the courtyard.', status: 'Visited' },
-          { id: 's-3', day: 1, time: '05:30 PM', place: 'Baga Beach Sunset & Dinner', notes: 'Try Britto’s or Tito’s lane.', status: 'Planned' },
-          { id: 's-4', day: 2, time: '09:30 AM', place: 'Aguada Fort & Lighthouse', notes: 'Best morning sea breeze views.', status: 'Planned' },
-          { id: 's-5', day: 2, time: '01:00 PM', place: 'Anjuna Flea Market & Lunch', notes: 'Pick up souvenirs and chill at Curlies.', status: 'Planned' },
-          { id: 's-6', day: 2, time: '05:00 PM', place: 'Chapora Fort (Dil Chahta Hai Point)', notes: 'Reach 45 mins before sunset.', status: 'Planned' },
-          { id: 's-7', day: 3, time: '10:30 AM', place: 'Old Goa Churches & Fontainhas Walk', notes: 'Portuguese Latin quarter photo walk.', status: 'Planned' },
-        ],
-        expenses: [
-          { id: 'e-1', title: 'Full Tank Diesel (Highway)', amount: 4200, category: 'Fuel', date: '2026-12-26', paidBy: 'm-aarav', splitAmong: ['m-aarav', 'm-priya', 'm-rohan', 'm-sneha'] },
-          { id: 'e-2', title: 'Beachside Villa (2 Nights)', amount: 12000, category: 'Stay', date: '2026-12-26', paidBy: 'm-priya', splitAmong: ['m-aarav', 'm-priya', 'm-rohan', 'm-sneha'] },
-          { id: 'e-3', title: 'Seafood Dinner at Baga', amount: 3400, category: 'Food', date: '2026-12-26', paidBy: 'm-rohan', splitAmong: ['m-aarav', 'm-priya', 'm-rohan', 'm-sneha'] },
-          { id: 'e-4', title: 'Aguada Fort & Water Sports', amount: 2400, category: 'Tickets', date: '2026-12-27', paidBy: 'm-sneha', splitAmong: ['m-aarav', 'm-priya', 'm-rohan', 'm-sneha'] },
-          { id: 'e-5', title: 'Anjuna Market Snacks & Coffee', amount: 960, category: 'Food', date: '2026-12-27', paidBy: 'm-aarav', splitAmong: ['m-aarav', 'm-priya', 'm-rohan'] },
-        ],
-        settledRecords: []
-      };
-    }
-
-    // ---------- Global State ----------
-    let db = null;
-    let auth = null;
-    let currentUser = null;
-    let useFirestore = false;
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'ghumo-default-app';
-
-    let trips = [];
-    let activeTripId = null;
-    let activeTab = 'itinerary';
-    let stopFilter = 'all';
-
-    // Leaflet & Chart instances
-    let map = null;
-    let markersLayer = {};
-    let categoryChart = null;
-    let memberChart = null;
-
-    // ---------- Helper Functions ----------
-    const $ = (sel) => document.querySelector(sel);
-    const $$ = (sel) => document.querySelectorAll(sel);
-    const uid = (prefix = 'id') => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    const fmtINR = (val) => '₹' + Math.round(Number(val) || 0).toLocaleString('en-IN');
-    const getActiveTrip = () => trips.find(t => t.id === activeTripId) || trips[0] || null;
-    const getMember = (trip, id) => trip?.members.find(m => m.id === id);
-    const initials = (name = '') => name.trim().split(/\s+/).map(p => p[0]).join('').slice(0, 2).toUpperCase() || '?';
-
-    function showToast(msg, type = 'success') {
-      const container = $('#toast-container');
-      const colors = type === 'error' ? 'bg-rose-600 text-white' : type === 'info' ? 'bg-slate-800 text-white' : 'bg-brand-700 text-white';
-      const el = document.createElement('div');
-      el.className = `${colors} px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold pointer-events-auto flex items-center gap-2 modal-animate`;
-      el.textContent = msg;
-      container.appendChild(el);
-      setTimeout(() => el.remove(), 3200);
-    }
-
-    function updateSyncBadge(status, colorClass) {
-      const badge = $('#sync-status');
-      if (!badge) return;
-      badge.innerHTML = `<span class="w-2 h-2 rounded-full ${colorClass}"></span><span>${status}</span>`;
-    }
-
-    function formatDateRange(start, end) {
-      if (!start && !end) return 'Flexible Dates';
-      const opts = { month: 'short', day: 'numeric', year: 'numeric' };
-      const s = start ? new Date(start + 'T00:00:00').toLocaleDateString('en-IN', opts) : '';
-      const e = end ? new Date(end + 'T00:00:00').toLocaleDateString('en-IN', opts) : '';
-      return s && e ? `${s} – ${e}` : (s || e);
-    }
-
-    // ---------- Persistence (Firestore with Graceful Fallback) ----------
-    async function saveTrip(trip) {
-      // Update in-memory list immediately for snappy UI
-      const idx = trips.findIndex(t => t.id === trip.id);
-      if (idx >= 0) trips[idx] = trip;
-      else trips.push(trip);
-
-      if (useFirestore && db && currentUser) {
-        try {
-          const ref = doc(db, 'artifacts', appId, 'public', 'data', 'ghumo_trips', trip.id);
-          await setDoc(ref, trip);
-          updateSyncBadge('Cloud Synced', 'bg-emerald-500');
-        } catch (err) {
-          console.error('Firestore save error:', err);
-          updateSyncBadge('Local Mode', 'bg-amber-500');
-        }
-      }
-      renderAll();
-    }
-
-    async function removeTrip(tripId) {
-      trips = trips.filter(t => t.id !== tripId);
-      if (activeTripId === tripId) activeTripId = trips[0]?.id || null;
-
-      if (useFirestore && db && currentUser) {
-        try {
-          const ref = doc(db, 'artifacts', appId, 'public', 'data', 'ghumo_trips', tripId);
-          await deleteDoc(ref);
-        } catch (err) {
-          console.error('Firestore delete error:', err);
-        }
-      }
-      renderAll();
-    }
-
-    async function initFirebase() {
-      if (typeof __firebase_config === 'undefined' || !__firebase_config) {
-        // Fallback sample state when running outside Firebase environment
-        trips = [createSampleGoaTrip()];
-        activeTripId = trips[0].id;
-        updateSyncBadge('Sample Mode', 'bg-emerald-500');
-        renderAll();
-        return;
-      }
-
+    document.getElementById('stopForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const t = currentTrip();
+      if (!t) return;
+      const day = Math.max(1, Number(document.getElementById('stopDay').value) || 1);
+      const place = document.getElementById('stopPlace').value.trim();
+      const time = document.getElementById('stopTime').value.trim() || 'Flexible';
       try {
-        const firebaseConfig = JSON.parse(__firebase_config);
-        const app = initializeApp(firebaseConfig);
-        db = getFirestore(app);
-        auth = getAuth(app);
+        const updated = await api(`/api/trips/${t.id}/stops`, { method: 'POST', body: JSON.stringify({ day, place, time }) });
+        trips = trips.map(x => x.id === updated.id ? updated : x);
+        document.getElementById('stopPlace').value = '';
+        renderStops();
+        document.getElementById('stopPlace').focus();
+      } catch (err) { notify(err.message, true); }
+    });
 
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
-        }
-        currentUser = auth.currentUser;
-        useFirestore = true;
-        updateSyncBadge('Cloud Synced', 'bg-emerald-500');
+    window.toggleStop = async (stopId) => {
+      const t = currentTrip();
+      try {
+        const updated = await api(`/api/trips/${t.id}/stops/${stopId}`, { method: 'PATCH' });
+        trips = trips.map(x => x.id === updated.id ? updated : x);
+        renderStops();
+      } catch (err) { notify(err.message, true); }
+    };
 
-        const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'ghumo_trips');
-        let seeded = false;
-
-        onSnapshot(colRef, async (snapshot) => {
-          const loaded = [];
-          snapshot.forEach(d => loaded.push(d.data()));
-
-          if (loaded.length === 0 && !seeded) {
-            seeded = true;
-            const sample = createSampleGoaTrip();
-            trips = [sample];
-            activeTripId = sample.id;
-            await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'ghumo_trips', sample.id), sample);
-            showToast('Loaded default Goa Road Trip 2026!', 'info');
-          } else {
-            trips = loaded.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
-            if (!activeTripId || !trips.find(t => t.id === activeTripId)) {
-              activeTripId = trips[0]?.id || null;
-            }
-          }
-          renderAll();
-        }, (err) => {
-          console.error('Firestore listener error:', err);
-          if (trips.length === 0) {
-            trips = [createSampleGoaTrip()];
-            activeTripId = trips[0].id;
-          }
-          useFirestore = false;
-          updateSyncBadge('Local Mode', 'bg-amber-500');
-          renderAll();
+    document.getElementById('expForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const t = currentTrip();
+      const split = [...document.querySelectorAll('.sp-chk:checked')].map(c => c.value);
+      if (!split.length) return notify('Select at least 1 member.', true);
+      try {
+        const updated = await api(`/api/trips/${t.id}/expenses`, {
+          method: 'POST',
+          body: JSON.stringify({
+            title: document.getElementById('expTitle').value.trim(),
+            amount: Number(document.getElementById('expAmt').value),
+            category: document.getElementById('expCat').value,
+            paidBy: document.getElementById('expPaidBy').value,
+            split
+          })
         });
-      } catch (err) {
-        console.error('Firebase init failed:', err);
-        trips = [createSampleGoaTrip()];
-        activeTripId = trips[0].id;
-        updateSyncBadge('Sample Mode', 'bg-amber-500');
-        renderAll();
+        trips = trips.map(x => x.id === updated.id ? updated : x);
+        e.target.reset();
+        renderExpenses();
+        notify('Expense saved!');
+      } catch (err) { notify(err.message, true); }
+    });
+
+    window.toggleShare = async (memberId) => {
+      const t = currentTrip();
+      const m = t.members.find(x => x.id === memberId);
+      if (!m) return;
+      try {
+        const updated = await api(`/api/trips/${t.id}/members/${memberId}/location`, {
+          method: 'PATCH', body: JSON.stringify({ sharing: !m.sharing })
+        });
+        trips = trips.map(x => x.id === updated.id ? updated : x);
+        renderMap();
+      } catch (err) { notify(err.message, true); }
+    };
+
+    document.getElementById('gpsBtn').addEventListener('click', () => {
+      const t = currentTrip();
+      const memberId = document.getElementById('gpsMember').value;
+      if (!navigator.geolocation) return notify('GPS not supported.', true);
+      navigator.geolocation.getCurrentPosition(async pos => {
+        try {
+          const updated = await api(`/api/trips/${t.id}/members/${memberId}/location`, {
+            method: 'PATCH',
+            body: JSON.stringify({ lat: pos.coords.latitude, lng: pos.coords.longitude, sharing: true })
+          });
+          trips = trips.map(x => x.id === updated.id ? updated : x);
+          renderMap();
+          notify('Live GPS synced to backend!');
+        } catch (err) { notify(err.message, true); }
+      }, err => notify(err.message, true));
+    });
+
+    document.getElementById('simBtn').addEventListener('click', async () => {
+      const t = currentTrip();
+      const active = t.members.filter(m => m.sharing);
+      for (const m of active) {
+        const updated = await api(`/api/trips/${t.id}/members/${m.id}/location`, {
+          method: 'PATCH',
+          body: JSON.stringify({ lat: m.lat + (Math.random() - 0.5) * 0.01, lng: m.lng + (Math.random() - 0.5) * 0.01, sharing: true })
+        });
+        trips = trips.map(x => x.id === updated.id ? updated : x);
       }
+      renderMap();
+    });
+
+    function renderMap() {
+      const t = currentTrip();
+      if (!t || typeof L === 'undefined') return;
+      const first = t.members[0] || { lat: 23.2599, lng: 77.4126 };
+      if (!map) {
+        map = L.map('map').setView([first.lat, first.lng], 12);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OSM' }).addTo(map);
+      }
+      map.invalidateSize();
+      Object.values(markers).forEach(m => map.removeLayer(m));
+      markers = {};
+      const pts = [];
+      t.members.forEach(m => {
+        if (!m.sharing) return;
+        markers[m.id] = L.circleMarker([m.lat, m.lng], { radius: 10, color: m.color, fillColor: m.color, fillOpacity: 0.9 })
+          .addTo(map).bindPopup(`<b>${m.name}</b><br/>${m.updatedAt || 'Live'}`);
+        pts.push([m.lat, m.lng]);
+      });
+      if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 14 });
+      document.getElementById('shareList').innerHTML = t.members.map(m => `
+        <div class="flex justify-between items-center border rounded-xl px-3 py-2 text-sm">
+          <span><b>${m.name}</b> <span class="text-xs text-slate-400">(${m.updatedAt || ''})</span></span>
+          <button onclick="toggleShare('${m.id}')" class="text-xs px-2.5 py-1 rounded-lg font-semibold ${m.sharing ? 'bg-teal-100 text-teal-800' : 'bg-slate-200'}">${m.sharing ? 'Sharing ON' : 'OFF'}</button>
+        </div>`).join('');
     }
 
-    // ---------- Settlement Algorithm (Greedy Min Transactions) ----------
-    function computeFinances(trip) {
-      const paid = {};
-      const share = {};
-      trip.members.forEach(m => { paid[m.id] = 0; share[m.id] = 0; });
+    function renderCharts() {
+      const t = currentTrip();
+      if (!t || typeof Chart === 'undefined') return;
+      const total = t.expenses.reduce((s, e) => s + e.amount, 0);
+      document.getElementById('kpiTotal').textContent = '₹' + total.toFixed(0);
+      document.getElementById('kpiAvg').textContent = '₹' + (t.members.length ? (total / t.members.length).toFixed(0) : 0);
+      document.getElementById('kpiCount').textContent = t.expenses.length;
 
-      trip.expenses.forEach(exp => {
-        const amt = Number(exp.amount) || 0;
-        if (paid[exp.paidBy] !== undefined) paid[exp.paidBy] += amt;
-        const targets = (exp.splitAmong || []).filter(id => share[id] !== undefined);
-        if (targets.length > 0) {
-          const each = amt / targets.length;
-          targets.forEach(id => { share[id] += each; });
-        }
-      });
+      const cats = {};
+      t.expenses.forEach(e => cats[e.category] = (cats[e.category] || 0) + e.amount);
+      if (c1) c1.destroy();
+      c1 = new Chart(document.getElementById('catCanvas'), { type: 'doughnut', data: { labels: Object.keys(cats), datasets: [{ data: Object.values(cats), backgroundColor: COLORS }] } });
 
-      const net = {};
-      trip.members.forEach(m => {
-        net[m.id] = +(paid[m.id] - share[m.id]).toFixed(2);
-      });
-
-      const debtors = [];
-      const creditors = [];
-      Object.entries(net).forEach(([id, bal]) => {
-        if (bal < -0.5) debtors.push({ id, amt: -bal });
-        else if (bal > 0.5) creditors.push({ id, amt: bal });
-      });
-
-      debtors.sort((a, b) => b.amt - a.amt);
-      creditors.sort((a, b) => b.amt - a.amt);
-
-      const settlements = [];
-      let i = 0, j = 0;
-      while (i < debtors.length && j < creditors.length) {
-        const d = debtors[i];
-        const c = creditors[j];
-        const tx = Math.min(d.amt, c.amt);
-        if (tx >= 1) {
-          settlements.push({ from: d.id, to: c.id, amount: Math.round(tx) });
-        }
-        d.amt -= tx;
-        c.amt -= tx;
-        if (d.amt < 0.5) i++;
-        if (c.amt < 0.5) j++;
-      }
-
-      return { paid, share, net, settlements };
+      const vals = t.members.map(m => t.expenses.filter(e => e.paidBy === m.id).reduce((s, e) => s + e.amount, 0));
+      if (c2) c2.destroy();
+      c2 = new Chart(document.getElementById('memCanvas'), { type: 'bar', data: { labels: t.members.map(m => m.name), datasets: [{ label: 'Paid ₹', data: vals, backgroundColor: COLORS }] } });
     }
 
-    // ---------- Rendering Functions ----------
-    function renderHeader() {
-      const sel = $('#trip-selector');
-      sel.innerHTML = trips.length
-        ? trips.map(t => `<option value="${t.id}" ${t.id === activeTripId ? 'selected' : ''}>${t.name}</option>`).join('')
-        : `<option value="">No trips yet</option>`;
-
-      const trip = getActiveTrip();
-      if (!trip) return;
-
-      $('#banner-title').textContent = trip.name;
-      $('#banner-destination').textContent = trip.destination || 'India';
-      $('#banner-dates').textContent = formatDateRange(trip.startDate, trip.endDate);
-
-      $('#banner-members').innerHTML = trip.members.slice(0, 6).map(m => `
-        <div title="${m.name}" class="w-8 h-8 rounded-full border-2 border-brand-800 flex items-center justify-center text-white text-[11px] font-bold shadow-sm" style="background:${m.color}">
-          ${initials(m.name)}
-        </div>
-      `).join('') + (trip.members.length > 6 ? `<div class="w-8 h-8 rounded-full border-2 border-brand-800 bg-slate-800 text-white text-[10px] font-bold flex items-center justify-center">+${trip.members.length - 6}</div>` : '');
-    }
-
-    function renderItinerary() {
-      const trip = getActiveTrip();
-      if (!trip) return;
-
-      const stops = trip.itinerary || [];
-      const visitedCount = stops.filter(s => s.status === 'Visited').length;
-      const pct = stops.length ? Math.round((visitedCount / stops.length) * 100) : 0;
-
-      $('#itinerary-progress-text').textContent = `${visitedCount} of ${stops.length} stops visited (${pct}%)`;
-      $('#itinerary-progress-bar').style.width = `${pct}%`;
-
-      const filtered = stopFilter === 'all' ? stops : stops.filter(s => s.status === stopFilter);
-      const container = $('#itinerary-list');
-
-      if (filtered.length === 0) {
-        container.innerHTML = `
-          <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
-            <p class="text-sm font-semibold text-slate-600">No stops found for this filter.</p>
-            <p class="text-xs text-slate-400 mt-1">Click "+ Add Stop" to plan your next destination!</p>
-          </div>`;
-        return;
-      }
-
-      // Group by Day
-      const byDay = {};
-      filtered.forEach(s => {
-        const d = s.day || 1;
-        if (!byDay[d]) byDay[d] = [];
-        byDay[d].push(s);
-      });
-
-      container.innerHTML = Object.keys(byDay).sort((a, b) => Number(a) - Number(b)).map(day => {
-        const dayStops = byDay[day];
-        const dayVisited = dayStops.filter(s => s.status === 'Visited').length;
-        return `
-          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div class="px-5 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
-              <div class="flex items-center gap-2.5">
-                <span class="bg-brand-700 text-white text-xs font-bold px-2.5 py-1 rounded-lg">Day ${day}</span>
-                <span class="text-xs font-semibold text-slate-500">${dayVisited} of ${dayStops.length} visited</span>
-              </div>
-            </div>
-            <div class="divide-y divide-slate-100">
-              ${dayStops.map(s => {
-                const isVisited = s.status === 'Visited';
-                return `
-                  <div class="p-4 flex items-start justify-between gap-3 hover:bg-slate-50/70 transition">
-                    <div class="flex items-start gap-3 min-w-0">
-                      <button data-toggle-stop="${s.id}" title="Toggle Planned/Visited"
-                        class="mt-0.5 shrink-0 w-6 h-6 rounded-full flex items-center justify-center border-2 transition cursor-pointer ${isVisited ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 text-transparent hover:border-brand-500'}">
-                        <i data-lucide="check" class="w-3.5 h-3.5"></i>
-                      </button>
-                      <div class="min-w-0">
-                        <div class="flex items-center gap-2 flex-wrap">
-                          <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md">
-                            <i data-lucide="clock" class="w-3 h-3"></i>${s.time}
-                          </span>
-                          <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md ${isVisited ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">
-                            ${s.status}
-                          </span>
-                        </div>
-                        <h5 class="font-bold text-sm mt-1 ${isVisited ? 'line-through text-slate-400' : 'text-slate-900'}">${s.place}</h5>
-                        ${s.notes ? `<p class="text-xs text-slate-500 mt-0.5">${s.notes}</p>` : ''}
-                      </div>
-                    </div>
-                    <div class="flex items-center gap-1 shrink-0">
-                      <button data-edit-stop="${s.id}" class="p-1.5 rounded-lg text-slate-400 hover:text-brand-700 hover:bg-brand-50 cursor-pointer" title="Edit">
-                        <i data-lucide="pencil" class="w-4 h-4"></i>
-                      </button>
-                      <button data-delete-stop="${s.id}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer" title="Delete">
-                        <i data-lucide="trash-2" class="w-4 h-4"></i>
-                      </button>
-                    </div>
-                  </div>`;
-              }).join('')}
-            </div>
-          </div>`;
-      }).join('');
+    function renderStops() {
+      const t = currentTrip();
+      if (!t) return;
+      document.getElementById('stopDay').value = t.currentDay || 1;
+      document.getElementById('dayBadge').textContent = `Day ${t.currentDay || 1}`;
+      document.getElementById('stopsList').innerHTML = t.stops.slice().sort((a, b) => a.day - b.day).map(s => `
+        <div class="bg-white border rounded-xl p-3 flex justify-between items-center">
+          <div><span class="text-xs font-bold bg-teal-50 text-teal-800 px-2 py-0.5 rounded">Day ${s.day}</span> <span class="text-xs text-slate-500">${s.time}</span><p class="font-semibold">${s.place}</p></div>
+          <button onclick="toggleStop('${s.id}')" class="text-xs px-3 py-1 rounded-lg font-semibold ${s.status === 'Visited' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${s.status}</button>
+        </div>`).join('') || '<p class="text-sm text-slate-400">No stops yet.</p>';
     }
 
     function renderExpenses() {
-      const trip = getActiveTrip();
-      if (!trip) return;
-
-      const expenses = trip.expenses || [];
-      $('#expenses-count-badge').textContent = `${expenses.length} item${expenses.length === 1 ? '' : 's'}`;
-
-      const listEl = $('#expenses-list');
-      if (expenses.length === 0) {
-        listEl.innerHTML = `<div class="p-8 text-center text-sm text-slate-500">No expenses logged yet. Add your first expense!</div>`;
-      } else {
-        listEl.innerHTML = expenses.slice().reverse().map(exp => {
-          const meta = CATEGORY_META[exp.category] || CATEGORY_META.Other;
-          const payer = getMember(trip, exp.paidBy);
-          const splitCount = (exp.splitAmong || []).length;
-          return `
-            <div class="p-4 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition">
-              <div class="flex items-center gap-3 min-w-0">
-                <div class="w-10 h-10 rounded-xl ${meta.bg} ${meta.text} flex items-center justify-center shrink-0">
-                  <i data-lucide="${meta.icon}" class="w-5 h-5"></i>
-                </div>
-                <div class="min-w-0">
-                  <h5 class="font-bold text-sm text-slate-900 truncate">${exp.title}</h5>
-                  <p class="text-xs text-slate-500 mt-0.5 truncate">
-                    Paid by <span class="font-semibold text-slate-700">${payer ? payer.name : 'Unknown'}</span> • Split among ${splitCount} • ${exp.category}
-                  </p>
-                </div>
-              </div>
-              <div class="flex items-center gap-3 shrink-0">
-                <span class="font-extrabold text-sm text-slate-900">${fmtINR(exp.amount)}</span>
-                <button data-delete-expense="${exp.id}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer" title="Delete">
-                  <i data-lucide="trash-2" class="w-4 h-4"></i>
-                </button>
-              </div>
-            </div>`;
-        }).join('');
+      const t = currentTrip();
+      if (!t) return;
+      const nameOf = id => (t.members.find(m => m.id === id) || {}).name || 'User';
+      const bal = {}; t.members.forEach(m => bal[m.id] = 0);
+      t.expenses.forEach(e => {
+        if (bal[e.paidBy] !== undefined) bal[e.paidBy] += e.amount;
+        const sh = e.amount / (e.split.length || 1);
+        e.split.forEach(id => { if (bal[id] !== undefined) bal[id] -= sh; });
+      });
+      document.getElementById('balancesBox').innerHTML = t.members.map(m => `<div class="flex justify-between"><span>${m.name}</span><b>${bal[m.id] >= 0 ? '+' : ''}₹${bal[m.id].toFixed(0)}</b></div>`).join('');
+      const d = [], c = [];
+      Object.entries(bal).forEach(([id, v]) => { if (v < -0.5) d.push({ id, a: -v }); if (v > 0.5) c.push({ id, a: v }); });
+      const tx = []; let i = 0, j = 0;
+      while (i < d.length && j < c.length) {
+        const p = Math.min(d[i].a, c[j].a);
+        tx.push(`${nameOf(d[i].id)} → ${nameOf(c[j].id)}: ₹${p.toFixed(0)}`);
+        d[i].a -= p; c[j].a -= p;
+        if (d[i].a < 0.5) i++; if (c[j].a < 0.5) j++;
       }
-
-      const { paid, share, net, settlements } = computeFinances(trip);
-
-      // Settlements
-      const setEl = $('#settlements-list');
-      if (settlements.length === 0) {
-        setEl.innerHTML = `
-          <div class="text-center py-5">
-            <div class="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-2">
-              <i data-lucide="check-circle-2" class="w-5 h-5"></i>
-            </div>
-            <p class="text-sm font-bold text-slate-800">Everyone is settled up!</p>
-            <p class="text-xs text-slate-500">No pending transfers.</p>
-          </div>`;
-      } else {
-        setEl.innerHTML = settlements.map(st => {
-          const from = getMember(trip, st.from);
-          const to = getMember(trip, st.to);
-          return `
-            <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3">
-              <div class="flex items-center gap-2 text-xs sm:text-sm min-w-0">
-                <span class="font-bold text-rose-600 truncate">${from?.name || 'Member'}</span>
-                <i data-lucide="arrow-right" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
-                <span class="font-bold text-emerald-700 truncate">${to?.name || 'Member'}</span>
-              </div>
-              <div class="flex items-center gap-2 shrink-0">
-                <span class="font-extrabold text-sm text-slate-900">${fmtINR(st.amount)}</span>
-                <button data-settle-from="${st.from}" data-settle-to="${st.to}" data-settle-amt="${st.amount}"
-                  class="text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg transition cursor-pointer">
-                  Mark Settled
-                </button>
-              </div>
-            </div>`;
-        }).join('');
-      }
-
-      // Balances
-      $('#balances-list').innerHTML = trip.members.map(m => {
-        const b = net[m.id] || 0;
-        const colorCls = b > 0.5 ? 'text-emerald-600 bg-emerald-50' : b < -0.5 ? 'text-rose-600 bg-rose-50' : 'text-slate-600 bg-slate-100';
-        const sign = b > 0.5 ? '+' : '';
-        return `
-          <div class="px-5 py-3 flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2.5">
-              <div class="w-8 h-8 rounded-full text-white text-xs font-bold flex items-center justify-center" style="background:${m.color}">${initials(m.name)}</div>
-              <div>
-                <p class="text-sm font-bold text-slate-800">${m.name}</p>
-                <p class="text-[11px] text-slate-500">Paid ${fmtINR(paid[m.id])} • Share ${fmtINR(share[m.id])}</p>
-              </div>
-            </div>
-            <span class="text-xs font-extrabold px-2.5 py-1 rounded-lg ${colorCls}">${sign}${fmtINR(b)}</span>
-          </div>`;
-      }).join('');
-    }
-
-    function initMapIfNeeded() {
-      if (map) return;
-      map = L.map('map', { zoomControl: true }).setView([15.5439, 73.7553], 12);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors',
-        maxZoom: 18
-      }).addTo(map);
-    }
-
-    function renderMap() {
-      const trip = getActiveTrip();
-      if (!trip) return;
-
-      // Render member toggle list
-      const sharingCount = trip.members.filter(m => m.sharing).length;
-      $('#map-visible-count').textContent = `${sharingCount} of ${trip.members.length} sharing live`;
-
-      $('#map-members-list').innerHTML = trip.members.map(m => `
-        <div class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <div class="w-9 h-9 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0 ${m.sharing ? '' : 'opacity-40 grayscale'}" style="background:${m.color}">
-              ${initials(m.name)}
-            </div>
-            <div class="min-w-0">
-              <p class="text-sm font-bold text-slate-800 truncate">${m.name}</p>
-              <p class="text-[11px] ${m.sharing ? 'text-emerald-600 font-medium' : 'text-slate-400'} truncate">
-                ${m.sharing ? (m.status || 'Sharing live') : 'Location Hidden'}
-              </p>
-            </div>
-          </div>
-          <div class="flex items-center gap-2 shrink-0">
-            <button data-locate-me="${m.id}" title="Use My GPS"
-              class="p-1.5 rounded-lg text-slate-400 hover:text-brand-700 hover:bg-brand-50 cursor-pointer">
-              <i data-lucide="crosshair" class="w-4 h-4"></i>
-            </button>
-            <button data-toggle-share="${m.id}" role="switch" aria-checked="${m.sharing}"
-              class="relative inline-flex h-6 w-11 items-center rounded-full transition cursor-pointer ${m.sharing ? 'bg-brand-600' : 'bg-slate-300'}">
-              <span class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${m.sharing ? 'translate-x-6' : 'translate-x-1'}"></span>
-            </button>
-          </div>
-        </div>
-      `).join('');
-
-      if (activeTab !== 'map') return;
-
-      initMapIfNeeded();
-      setTimeout(() => map.invalidateSize(), 120);
-
-      // Clear old markers
-      Object.values(markersLayer).forEach(mk => map.removeLayer(mk));
-      markersLayer = {};
-
-      const activeBounds = [];
-      trip.members.forEach(m => {
-        if (!m.sharing || typeof m.lat !== 'number' || typeof m.lng !== 'number') return;
-        const icon = L.divIcon({
-          className: '',
-          html: `<div class="ghumo-marker" style="background:${m.color};width:38px;height:38px;">${initials(m.name)}</div>`,
-          iconSize: [38, 38],
-          iconAnchor: [19, 19],
-          popupAnchor: [0, -20]
-        });
-        const marker = L.marker([m.lat, m.lng], { icon }).addTo(map);
-        marker.bindPopup(`
-          <div class="text-xs font-sans">
-            <p class="font-bold text-slate-900 text-sm">${m.name}</p>
-            <p class="text-slate-600 mt-0.5">${m.status || 'Active on route'}</p>
-            <p class="text-[10px] text-slate-400 mt-1">Updated: ${m.lastUpdated || 'Just now'}</p>
-            <p class="text-[10px] font-mono text-slate-400">${m.lat.toFixed(4)}, ${m.lng.toFixed(4)}</p>
-          </div>
-        `);
-        markersLayer[m.id] = marker;
-        activeBounds.push([m.lat, m.lng]);
-      });
-
-      if (activeBounds.length > 0 && !map._userFitted) {
-        map.fitBounds(activeBounds, { padding: [45, 45], maxZoom: 14 });
-        map._userFitted = true;
-      }
-    }
-
-    function renderInsights() {
-      const trip = getActiveTrip();
-      if (!trip) return;
-
-      const expenses = trip.expenses || [];
-      const total = expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-      const memberCount = trip.members.length || 1;
-      const avg = total / memberCount;
-
-      const catTotals = {};
-      expenses.forEach(e => {
-        catTotals[e.category] = (catTotals[e.category] || 0) + (Number(e.amount) || 0);
-      });
-
-      const sortedCats = Object.entries(catTotals).sort((a, b) => b[1] - a[1]);
-      const topCat = sortedCats[0] ? sortedCats[0][0] : '—';
-
-      $('#kpi-total-spend').textContent = fmtINR(total);
-      $('#kpi-avg-spend').textContent = fmtINR(avg);
-      $('#kpi-expense-count').textContent = expenses.length;
-      $('#kpi-top-category').textContent = topCat;
-
-      // Category breakdown list
-      const breakdownEl = $('#category-breakdown');
-      if (sortedCats.length === 0) {
-        breakdownEl.innerHTML = `<p class="text-sm text-slate-500">Add expenses to view category breakdown.</p>`;
-      } else {
-        breakdownEl.innerHTML = sortedCats.map(([cat, amt]) => {
-          const meta = CATEGORY_META[cat] || CATEGORY_META.Other;
-          const pct = total > 0 ? Math.round((amt / total) * 100) : 0;
-          return `
-            <div>
-              <div class="flex items-center justify-between text-xs font-semibold mb-1">
-                <span class="text-slate-700">${cat}</span>
-                <span class="text-slate-900">${fmtINR(amt)} <span class="text-slate-400">(${pct}%)</span></span>
-              </div>
-              <div class="h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                <div class="h-full rounded-full transition-all duration-300" style="width:${pct}%;background:${meta.color}"></div>
-              </div>
-            </div>`;
-        }).join('');
-      }
-
-      if (activeTab !== 'insights') return;
-
-      // Doughnut Chart
-      const catCtx = document.getElementById('chart-category').getContext('2d');
-      if (categoryChart) categoryChart.destroy();
-      categoryChart = new Chart(catCtx, {
-        type: 'doughnut',
-        data: {
-          labels: sortedCats.map(([c]) => c),
-          datasets: [{
-            data: sortedCats.map(([, v]) => v),
-            backgroundColor: sortedCats.map(([c]) => (CATEGORY_META[c] || CATEGORY_META.Other).color),
-            borderWidth: 2,
-            borderColor: '#ffffff'
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          cutout: '62%',
-          plugins: {
-            legend: { position: 'bottom', labels: { boxWidth: 12, font: { family: 'Inter', size: 12 } } }
-          }
-        }
-      });
-
-      // Member Paid vs Share Grouped Bar Chart
-      const { paid, share } = computeFinances(trip);
-      const memCtx = document.getElementById('chart-member').getContext('2d');
-      if (memberChart) memberChart.destroy();
-      memberChart = new Chart(memCtx, {
-        type: 'bar',
-        data: {
-          labels: trip.members.map(m => m.name),
-          datasets: [
-            {
-              label: 'Total Paid (₹)',
-              data: trip.members.map(m => Math.round(paid[m.id] || 0)),
-              backgroundColor: '#0d9488',
-              borderRadius: 6
-            },
-            {
-              label: 'Actual Share (₹)',
-              data: trip.members.map(m => Math.round(share[m.id] || 0)),
-              backgroundColor: '#f59e0b',
-              borderRadius: 6
-            }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          scales: {
-            y: { beginAtZero: true, grid: { color: '#f1f5f9' } },
-            x: { grid: { display: false } }
-          },
-          plugins: {
-            legend: { position: 'bottom', labels: { boxWidth: 12, font: { family: 'Inter', size: 12 } } }
-          }
-        }
-      });
-    }
-
-    function renderManageMembersModal() {
-      const trip = getActiveTrip();
-      if (!trip) return;
-      $('#manage-members-list').innerHTML = trip.members.map(m => `
-        <div class="py-2.5 flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2.5">
-            <div class="w-8 h-8 rounded-full text-white text-xs font-bold flex items-center justify-center" style="background:${m.color}">${initials(m.name)}</div>
-            <span class="text-sm font-semibold text-slate-800">${m.name}</span>
-          </div>
-          <button data-remove-member="${m.id}" class="text-xs font-semibold text-rose-500 hover:bg-rose-50 px-2.5 py-1 rounded-lg cursor-pointer">Remove</button>
-        </div>
-      `).join('');
-    }
-
-    function updateTabStyles() {
-      // Desktop pills
-      $$('.tab-btn').forEach(btn => {
-        const active = btn.dataset.tab === activeTab;
-        btn.className = `tab-btn inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition cursor-pointer ${
-          active ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-200/60'
-        }`;
-      });
-      // Mobile bottom nav
-      $$('.tab-btn-mobile').forEach(btn => {
-        const active = btn.dataset.tab === activeTab;
-        btn.className = `tab-btn-mobile flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold transition cursor-pointer ${
-          active ? 'text-brand-700 bg-brand-50' : 'text-slate-500'
-        }`;
-      });
-
-      ['itinerary', 'expenses', 'map', 'insights'].forEach(sec => {
-        $(`#section-${sec}`).classList.toggle('hidden', sec !== activeTab);
-      });
+      document.getElementById('settlementsBox').innerHTML = tx.length ? tx.map(x => `<div class="bg-slate-50 border rounded px-2.5 py-1.5">${x}</div>`).join('') : '<span class="text-emerald-700">Settled</span>';
+      document.getElementById('expensesBox').innerHTML = t.expenses.map(e => `<div class="flex justify-between border-b pb-1.5"><div><b>${e.title}</b> <span class="text-xs text-slate-500">(${e.category}, paid by ${nameOf(e.paidBy)})</span></div><b>₹${e.amount}</b></div>`).join('') || '<p class="text-slate-400">No expenses.</p>';
     }
 
     function renderAll() {
-      updateTabStyles();
-      renderHeader();
-      renderItinerary();
+      const t = currentTrip();
+      if (!t) return;
+      document.getElementById('tripSelect').innerHTML = trips.map(x => `<option value="${x.id}" ${x.id === t.id ? 'selected' : ''}>${x.name}</option>`).join('');
+      document.getElementById('memberCount').textContent = `${t.members.length} members`;
+      document.getElementById('membersList').innerHTML = t.members.map(m => `
+        <div class="border rounded-xl p-2.5 flex justify-between items-center bg-slate-50">
+          <div><p class="text-sm font-semibold">${m.name}</p><p class="text-xs text-slate-500">${m.phone || 'No phone'}</p></div>
+          <button type="button" onclick="shareWhatsApp('${m.id}')" class="text-xs bg-emerald-600 text-white px-2.5 py-1 rounded-lg">WhatsApp</button>
+        </div>`).join('');
+      const opts = t.members.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+      document.getElementById('expPaidBy').innerHTML = opts;
+      document.getElementById('gpsMember').innerHTML = opts;
+      document.getElementById('expSplit').innerHTML = t.members.map(m => `<label class="text-xs bg-slate-100 px-2 py-1 rounded"><input type="checkbox" value="${m.id}" checked class="sp-chk" /> ${m.name}</label>`).join('');
+      renderStops();
       renderExpenses();
-      renderMap();
-      renderInsights();
-      if (window.lucide) lucide.createIcons();
+      if (!document.getElementById('tab-map').classList.contains('hidden')) renderMap();
+      if (!document.getElementById('tab-insights').classList.contains('hidden')) renderCharts();
     }
 
-    // ---------- Modal Helpers ----------
-    function openModal(id) {
-      const el = document.getElementById(id);
-      el.classList.remove('hidden');
-      el.classList.add('flex');
-    }
-    function closeModal(id) {
-      const el = document.getElementById(id);
-      el.classList.add('hidden');
-      el.classList.remove('flex');
-    }
-
-    // ---------- Event Listeners ----------
-    document.addEventListener('click', async (e) => {
-      // Tab switch
-      const tabBtn = e.target.closest('[data-tab]');
-      if (tabBtn) {
-        activeTab = tabBtn.dataset.tab;
-        renderAll();
-        return;
-      }
-
-      // Close modal
-      const closeBtn = e.target.closest('[data-close-modal]');
-      if (closeBtn) {
-        closeModal(closeBtn.dataset.closeModal);
-        return;
-      }
-
-      // Stop filter
-      const filterBtn = e.target.closest('.stop-filter-btn');
-      if (filterBtn) {
-        stopFilter = filterBtn.dataset.filter;
-        $$('.stop-filter-btn').forEach(b => {
-          const isAct = b.dataset.filter === stopFilter;
-          b.className = `stop-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${isAct ? 'bg-brand-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`;
-        });
-        renderItinerary();
-        lucide.createIcons();
-        return;
-      }
-
-      const trip = getActiveTrip();
-      if (!trip) return;
-
-      // Toggle stop status
-      const toggleStopBtn = e.target.closest('[data-toggle-stop]');
-      if (toggleStopBtn) {
-        const s = trip.itinerary.find(x => x.id === toggleStopBtn.dataset.toggleStop);
-        if (s) {
-          s.status = s.status === 'Visited' ? 'Planned' : 'Visited';
-          await saveTrip(trip);
-          showToast(`Marked as ${s.status}`);
-        }
-        return;
-      }
-
-      // Edit stop
-      const editStopBtn = e.target.closest('[data-edit-stop]');
-      if (editStopBtn) {
-        const s = trip.itinerary.find(x => x.id === editStopBtn.dataset.editStop);
-        if (s) {
-          const f = $('#form-stop');
-          $('#modal-stop-title').textContent = 'Edit Stop';
-          f.stopId.value = s.id;
-          f.day.value = s.day;
-          f.time.value = s.time;
-          f.place.value = s.place;
-          f.notes.value = s.notes || '';
-          f.status.value = s.status;
-          openModal('modal-stop');
-        }
-        return;
-      }
-
-      // Delete stop
-      const delStopBtn = e.target.closest('[data-delete-stop]');
-      if (delStopBtn) {
-        trip.itinerary = trip.itinerary.filter(x => x.id !== delStopBtn.dataset.deleteStop);
-        await saveTrip(trip);
-        showToast('Stop removed');
-        return;
-      }
-
-      // Delete expense
-      const delExpBtn = e.target.closest('[data-delete-expense]');
-      if (delExpBtn) {
-        trip.expenses = trip.expenses.filter(x => x.id !== delExpBtn.dataset.deleteExpense);
-        await saveTrip(trip);
-        showToast('Expense deleted');
-        return;
-      }
-
-      // Mark settled (adds an offsetting settlement record)
-      const settleBtn = e.target.closest('[data-settle-from]');
-      if (settleBtn) {
-        const fromId = settleBtn.dataset.settleFrom;
-        const toId = settleBtn.dataset.settleTo;
-        const amt = Number(settleBtn.dataset.settleAmt);
-        const fromM = getMember(trip, fromId);
-        const toM = getMember(trip, toId);
-        trip.expenses.push({
-          id: uid('exp'),
-          title: `Settlement: ${fromM?.name} → ${toM?.name}`,
-          amount: amt,
-          category: 'Other',
-          date: new Date().toISOString().slice(0, 10),
-          paidBy: fromId,
-          splitAmong: [toId]
-        });
-        await saveTrip(trip);
-        showToast(`Settled ${fmtINR(amt)} between ${fromM?.name} and ${toM?.name}!`);
-        return;
-      }
-
-      // Toggle member live location sharing
-      const shareBtn = e.target.closest('[data-toggle-share]');
-      if (shareBtn) {
-        const m = getMember(trip, shareBtn.dataset.toggleShare);
-        if (m) {
-          m.sharing = !m.sharing;
-          await saveTrip(trip);
-          showToast(`${m.name}'s location is now ${m.sharing ? 'VISIBLE' : 'HIDDEN'}`, 'info');
-        }
-        return;
-      }
-
-      // Browser geolocation for member
-      const locBtn = e.target.closest('[data-locate-me]');
-      if (locBtn) {
-        const m = getMember(trip, locBtn.dataset.locateMe);
-        if (!m) return;
-        if (!navigator.geolocation) {
-          showToast('Geolocation not supported in this browser.', 'error');
-          return;
-        }
-        showToast(`Fetching GPS for ${m.name}...`, 'info');
-        navigator.geolocation.getCurrentPosition(async (pos) => {
-          m.lat = pos.coords.latitude;
-          m.lng = pos.coords.longitude;
-          m.sharing = true;
-          m.status = 'Live GPS updated';
-          m.lastUpdated = 'Just now';
-          await saveTrip(trip);
-          if (map) map.setView([m.lat, m.lng], 14);
-          showToast(`${m.name}'s GPS updated!`);
-        }, () => {
-          // Fallback to random preset
-          const preset = GOA_PRESETS[Math.floor(Math.random() * GOA_PRESETS.length)];
-          m.lat = preset.lat;
-          m.lng = preset.lng;
-          m.sharing = true;
-          m.status = `Near ${preset.label}`;
-          m.lastUpdated = 'Just now';
-          saveTrip(trip);
-          showToast(`GPS unavailable — moved ${m.name} to ${preset.label}`, 'info');
-        });
-        return;
-      }
-
-      // Remove member
-      const remMemBtn = e.target.closest('[data-remove-member]');
-      if (remMemBtn) {
-        if (trip.members.length <= 1) {
-          showToast('A trip needs at least 1 member.', 'error');
-          return;
-        }
-        trip.members = trip.members.filter(m => m.id !== remMemBtn.dataset.removeMember);
-        await saveTrip(trip);
-        renderManageMembersModal();
-        showToast('Member removed');
-      }
-    });
-
-    // Header buttons
-    $('#trip-selector').addEventListener('change', (e) => {
-      activeTripId = e.target.value;
-      if (map) map._userFitted = false;
-      renderAll();
-    });
-
-    $('#btn-new-trip').addEventListener('click', () => {
-      $('#form-trip').reset();
-      openModal('modal-trip');
-    });
-
-    $('#btn-manage-members').addEventListener('click', () => {
-      renderManageMembersModal();
-      openModal('modal-members');
-    });
-
-    $('#btn-delete-trip').addEventListener('click', async () => {
-      const trip = getActiveTrip();
-      if (!trip) return;
-      await removeTrip(trip.id);
-      showToast(`Deleted "${trip.name}"`, 'info');
-    });
-
-    $('#btn-add-stop').addEventListener('click', () => {
-      const f = $('#form-stop');
-      f.reset();
-      f.stopId.value = '';
-      $('#modal-stop-title').textContent = 'Add Itinerary Stop';
-      openModal('modal-stop');
-    });
-
-    $('#btn-add-expense').addEventListener('click', () => {
-      const trip = getActiveTrip();
-      if (!trip) return;
-      $('#form-expense').reset();
-      $('#expense-date').value = new Date().toISOString().slice(0, 10);
-      $('#expense-paid-by').innerHTML = trip.members.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
-      $('#expense-split-members').innerHTML = trip.members.map(m => `
-        <label class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-brand-50 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 cursor-pointer select-none">
-          <input type="checkbox" name="splitAmong" value="${m.id}" checked class="accent-brand-700 rounded" />
-          ${m.name}
-        </label>
-      `).join('');
-      openModal('modal-expense');
-    });
-
-    $('#btn-select-all-split').addEventListener('click', () => {
-      $$('#expense-split-members input[type="checkbox"]').forEach(cb => cb.checked = true);
-    });
-
-    // Map action buttons
-    $('#btn-fit-markers').addEventListener('click', () => {
-      if (!map) return;
-      const pts = Object.values(markersLayer).map(mk => mk.getLatLng());
-      if (pts.length > 0) map.fitBounds(pts, { padding: [45, 45], maxZoom: 14 });
-    });
-
-    $('#btn-simulate-move').addEventListener('click', async () => {
-      const trip = getActiveTrip();
-      if (!trip) return;
-      trip.members.forEach(m => {
-        if (!m.sharing) return;
-        const preset = GOA_PRESETS[Math.floor(Math.random() * GOA_PRESETS.length)];
-        m.lat = preset.lat + (Math.random() - 0.5) * 0.008;
-        m.lng = preset.lng + (Math.random() - 0.5) * 0.008;
-        m.status = `Moving near ${preset.label}`;
-        m.lastUpdated = 'Just now';
-      });
-      await saveTrip(trip);
-      showToast('Simulated live movement for sharing members!');
-    });
-
-    // Form Submissions
-    $('#form-trip').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const rawMembers = fd.get('members').toString().split(',').map(s => s.trim()).filter(Boolean);
-      const members = rawMembers.map((name, idx) => ({
-        id: uid('m'),
-        name,
-        color: MEMBER_COLORS[idx % MEMBER_COLORS.length],
-        sharing: true,
-        lat: 15.5439 + (Math.random() - 0.5) * 0.06,
-        lng: 73.7553 + (Math.random() - 0.5) * 0.06,
-        status: 'Ready for road trip',
-        lastUpdated: 'Just now'
-      }));
-      const newTrip = {
-        id: uid('trip'),
-        name: fd.get('name').toString().trim(),
-        destination: fd.get('destination').toString().trim(),
-        startDate: fd.get('startDate').toString(),
-        endDate: fd.get('endDate').toString(),
-        createdAt: new Date().toISOString(),
-        members,
-        itinerary: [],
-        expenses: []
-      };
-      activeTripId = newTrip.id;
-      await saveTrip(newTrip);
-      closeModal('modal-trip');
-      showToast(`Created trip "${newTrip.name}"!`);
-    });
-
-    $('#form-add-member').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const trip = getActiveTrip();
-      if (!trip) return;
-      const name = new FormData(e.target).get('memberName').toString().trim();
-      if (!name) return;
-      trip.members.push({
-        id: uid('m'),
-        name,
-        color: MEMBER_COLORS[trip.members.length % MEMBER_COLORS.length],
-        sharing: true,
-        lat: 15.5439 + (Math.random() - 0.5) * 0.04,
-        lng: 73.7553 + (Math.random() - 0.5) * 0.04,
-        status: 'Joined the trip',
-        lastUpdated: 'Just now'
-      });
-      e.target.reset();
-      await saveTrip(trip);
-      renderManageMembersModal();
-      showToast(`Added ${name} to the crew!`);
-    });
-
-    $('#form-stop').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const trip = getActiveTrip();
-      if (!trip) return;
-      const fd = new FormData(e.target);
-      const stopId = fd.get('stopId').toString();
-      const payload = {
-        id: stopId || uid('s'),
-        day: Number(fd.get('day')) || 1,
-        time: fd.get('time').toString().trim(),
-        place: fd.get('place').toString().trim(),
-        notes: fd.get('notes').toString().trim(),
-        status: fd.get('status').toString()
-      };
-      if (stopId) {
-        const idx = trip.itinerary.findIndex(x => x.id === stopId);
-        if (idx >= 0) trip.itinerary[idx] = payload;
-      } else {
-        trip.itinerary.push(payload);
-      }
-      await saveTrip(trip);
-      closeModal('modal-stop');
-      showToast(stopId ? 'Stop updated!' : 'Added stop to itinerary!');
-    });
-
-    $('#form-expense').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const trip = getActiveTrip();
-      if (!trip) return;
-      const fd = new FormData(e.target);
-      const splitAmong = fd.getAll('splitAmong');
-      if (splitAmong.length === 0) {
-        showToast('Select at least one member to split with.', 'error');
-        return;
-      }
-      trip.expenses.push({
-        id: uid('e'),
-        title: fd.get('title').toString().trim(),
-        amount: Number(fd.get('amount')) || 0,
-        category: fd.get('category').toString(),
-        paidBy: fd.get('paidBy').toString(),
-        date: fd.get('date').toString(),
-        splitAmong
-      });
-      await saveTrip(trip);
-      closeModal('modal-expense');
-      showToast('Expense added & settlements updated!');
-    });
-
-    // ---------- Boot ----------
-    initFirebase();
+    loadTrips();
   </script>
 </body>
 </html>
