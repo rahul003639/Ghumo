@@ -22,7 +22,7 @@
         <p id="apiStatus" class="text-xs text-teal-100">Connecting to backend...</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <input id="apiUrlInput" type="text" class="bg-teal-900 text-white text-xs rounded-lg px-2.5 py-1.5 border border-teal-500 w-52" placeholder="http://localhost:5000" />
+        <input id="apiUrlInput" type="text" class="bg-teal-900 text-white text-xs rounded-lg px-2.5 py-1.5 border border-teal-500 w-52" placeholder="https://ghumo-ffgb.onrender.com" />
         <button id="saveApiBtn" type="button" class="bg-teal-800 hover:bg-teal-900 text-xs px-2.5 py-1.5 rounded-lg border border-teal-400">Connect</button>
         <select id="tripSelect" class="bg-teal-900 text-white text-sm rounded-lg px-3 py-1.5 border border-teal-500"></select>
       </div>
@@ -145,8 +145,9 @@
 
   <script>
     const API_KEY = 'ghumo_api_base';
+    const DEFAULT_API_URL = 'https://ghumo-ffgb.onrender.com';
     const COLORS = ['#0f766e', '#d97706', '#2563eb', '#db2777', '#7c3aed', '#16a34a'];
-    let API_BASE = localStorage.getItem(API_KEY) || 'http://localhost:5000';
+    let API_BASE = localStorage.getItem(API_KEY) || DEFAULT_API_URL;
     let trips = [];
     let activeTripId = '';
     let map, markers = {}, c1, c2;
@@ -188,7 +189,8 @@
     }
 
     document.getElementById('saveApiBtn').addEventListener('click', () => {
-      API_BASE = (apiInput.value || 'http://localhost:5000').trim();
+      API_BASE = (apiInput.value || DEFAULT_API_URL).trim().replace(/\/+$/, '');
+      apiInput.value = API_BASE;
       localStorage.setItem(API_KEY, API_BASE);
       loadTrips();
     });
