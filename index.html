@@ -356,7 +356,7 @@
       const first = t.members[0] || { lat: 23.2599, lng: 77.4126 };
       if (!map) {
         map = L.map('map').setView([first.lat, first.lng], 12);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OSM' }).addTo(map);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { attribution: '© OSM' }).addTo(map);
       }
       map.invalidateSize();
       Object.values(markers).forEach(m => map.removeLayer(m));
